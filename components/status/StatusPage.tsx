@@ -317,6 +317,7 @@ export default function StatusPage({
     useState<string | null>(null);
 
   const [viewerIndex, setViewerIndex] = useState(0);
+  const viewerIndexRef = useRef(0);
 
   const [viewerProgress, setViewerProgress] = useState(0);
 
@@ -638,6 +639,7 @@ export default function StatusPage({
           )
         : 0;
 
+    viewerIndexRef.current = newestOwnStatusIndex;
     setViewerIndex(newestOwnStatusIndex);
     setViewerProgress(0);
     setViewerUserId(targetUserId);
@@ -955,18 +957,24 @@ export default function StatusPage({
   }, [currentSlide?.status.id]);
 
   const goNext = useCallback(() => {
-    if (viewerIndex + 1 >= viewerSlides.length) {
+    const nextIndex = viewerIndexRef.current + 1;
+    if (nextIndex >= viewerSlides.length) {
+      viewerIndexRef.current = 0;
+      setViewerIndex(0);
       setViewerUserId(null);
       return;
     }
 
-    setViewerIndex(viewerIndex + 1);
+    viewerIndexRef.current = nextIndex;
+    setViewerIndex(nextIndex);
     setViewerProgress(0);
-  }, [viewerIndex, viewerSlides.length]);
+  }, [viewerSlides.length]);
 
   const goPrevious = () => {
-    if (viewerIndex > 0) {
-      setViewerIndex(viewerIndex - 1);
+    const previousIndex = Math.max(0, viewerIndexRef.current - 1);
+    if (previousIndex !== viewerIndexRef.current) {
+      viewerIndexRef.current = previousIndex;
+      setViewerIndex(previousIndex);
       setViewerProgress(0);
     }
   };
@@ -987,8 +995,11 @@ export default function StatusPage({
       setViewerProgress(100);
     });
 
+    const slideIndex = viewerIndex;
     const timer = window.setTimeout(() => {
-      goNext();
+      if (viewerIndexRef.current === slideIndex) {
+        goNext();
+      }
     }, 5000);
 
     return () => {
@@ -1008,6 +1019,7 @@ export default function StatusPage({
   // close the viewer safely.
   useEffect(() => {
     if (viewerUserId && viewerSlides.length === 0) {
+      viewerIndexRef.current = 0;
       setViewerUserId(null);
       setViewerIndex(0);
     }
