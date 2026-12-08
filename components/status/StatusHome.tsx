@@ -3,9 +3,11 @@
 
 import {
   ArrowLeft,
+  ArrowUpRight,
   Plus,
   RefreshCw,
   Sparkles,
+  Video,
 } from "lucide-react";
 
 export type StatusAttachment = {
@@ -129,6 +131,12 @@ export default function StatusHome({
   const ownGroup = groups.find(
     (group) => group.user_id === currentUser.user_id
   );
+  const ownHasStatus = Boolean(ownGroup?.statuses.length);
+  const latestOwnStatus =
+    ownHasStatus && ownGroup ? getLatestStatus(ownGroup) : null;
+  const latestOwnMedia = latestOwnStatus?.attachments.find(
+    (attachment) => attachment.kind === "media"
+  );
   const members = groups
     .filter(
       (group) =>
@@ -211,162 +219,323 @@ export default function StatusHome({
           </button>
         </div>
 
-        {/* Status stories */}
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className={`text-lg font-bold ${isDark ? "text-white" : "text-[#191329]"}`}>
-              Recent status
-            </h2>
-
-            <p className={`mt-1 text-xs ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
-              Tap a profile to view their status
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className={`hidden rounded-full border px-3 py-1.5 text-[11px] font-semibold sm:inline ${
-              isDark
-                ? "border-white/[0.07] bg-white/[0.03] text-slate-400"
-                : "border-[#E8E2F0] bg-white text-[#706B80]"
-            }`}>
-              {members.length} {members.length === 1 ? "person" : "people"}
-            </span>
-            <button
-              type="button"
-              onClick={onAddStatus}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#7C3AED] px-4 text-xs font-bold text-white transition hover:bg-[#6D28D9]"
-            >
-              <Plus size={16} />
-              Add status
-            </button>
-          </div>
-        </div>
-
-        {/* Profile-circle story row */}
-        {loading && groups.length === 0 ? (
-          <div className="mobile-hide-scrollbars flex gap-5 overflow-x-auto py-2">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div
-                key={index}
-                className={`flex w-[76px] shrink-0 flex-col items-center gap-2 ${
-                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-                }`}
-              >
-                <div className={`size-[68px] animate-pulse rounded-full ${
-                  isDark
-                    ? "bg-[#302844]"
-                    : "bg-[#E8E2F0]"
-                }`} />
-                <div className={`h-3 w-14 animate-pulse rounded ${
-                  isDark ? "bg-[#302844]" : "bg-[#E8E2F0]"
-                }`} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mobile-hide-scrollbars flex gap-5 overflow-x-auto py-2 sm:gap-7">
-            <button
-              type="button"
-              onClick={() =>
-                ownGroup?.statuses.length
-                  ? onOpenStatus(currentUser.user_id)
-                  : onAddStatus()
-              }
-              aria-label={
-                ownGroup?.statuses.length
-                  ? "View your latest status"
-                  : "Add your first status"
-              }
-              className="flex w-[76px] shrink-0 flex-col items-center gap-2 text-center"
-            >
-              <span
-                className="relative rounded-full p-[3px]"
+        {/* Your own status */}
+        <div className={`mb-8 overflow-hidden rounded-[28px] border p-5 sm:p-6 ${
+          isDark
+            ? "border-[#302844] bg-gradient-to-br from-[#201A35] via-[#151225] to-[#090714]"
+            : "border-[#E8E2F0] bg-white shadow-sm"
+        }`}>
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <button
+                type="button"
+                onClick={() =>
+                  ownHasStatus
+                    ? onOpenStatus(currentUser.user_id)
+                    : onAddStatus()
+                }
+                aria-label={ownHasStatus ? "Open your status" : "Add your first status"}
+                className="relative shrink-0 rounded-full p-[3px] transition hover:scale-105"
                 style={{
-                  background: ownGroup?.statuses.length
+                  background: ownHasStatus
                     ? "conic-gradient(from 180deg, #7C3AED, #C084FC, #A78BFA, #7C3AED)"
                     : isDark
-                      ? "#302844"
-                      : "#E8E2F0",
+                      ? "linear-gradient(135deg, #7C3AED, #201A35)"
+                      : "linear-gradient(135deg, #E9DDFB, #C4B5FD)",
                 }}
               >
-                <span className={`block rounded-full p-[3px] ${
-                  isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+                <div className={`rounded-full p-[3px] ${
+                  isDark ? "bg-[#151225]" : "bg-white"
                 }`}>
                   <Avatar
                     name={currentUser.full_name}
                     image={currentUser.avatar_url}
                     isDark={isDark}
+                    size="large"
                   />
-                </span>
-                {!ownGroup?.statuses.length && (
-                  <span className="absolute bottom-0 right-0 flex size-6 items-center justify-center rounded-full border-2 border-[#F8F7FC] bg-[#7C3AED] text-white dark:border-[#090714]">
-                    <Plus size={14} strokeWidth={3} />
+                </div>
+
+                {!ownHasStatus && (
+                  <span className={`absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] bg-[#7C3AED] text-white ${
+                    isDark ? "border-[#151225]" : "border-white"
+                  }`}>
+                    <Plus size={16} strokeWidth={3} />
                   </span>
                 )}
-              </span>
-              <span className={`w-full truncate text-xs font-medium ${
-                isDark ? "text-[#F5F3FF]" : "text-[#191329]"
-              }`}>
-                Your status
-              </span>
-              <span className={`-mt-2 w-full truncate text-[10px] ${
-                isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-              }`}>
-                {ownGroup?.statuses.length
-                  ? relativeTime(getLatestStatus(ownGroup).created_at)
-                  : "Add status"}
-              </span>
-            </button>
+              </button>
 
+              <div className="min-w-0">
+                <span className={`text-[10px] font-bold uppercase tracking-[0.18em] ${
+                  isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"
+                }`}>
+                  Your status
+                </span>
+
+                <h2 className={`mt-1 truncate text-lg font-bold ${
+                  isDark ? "text-white" : "text-[#191329]"
+                }`}>
+                  {currentUser.full_name}
+                </h2>
+
+                <p className={`mt-1 text-xs ${
+                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                }`}>
+                  {ownHasStatus
+                    ? `${ownGroup?.statuses.length ?? 0} active updates`
+                    : "Share your first moment"}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onAddStatus}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#7C3AED] px-5 text-sm font-bold text-white shadow-lg shadow-purple-500/15 transition hover:bg-[#6D28D9] sm:w-auto"
+            >
+              <Plus size={18} />
+              Add status
+            </button>
+          </div>
+
+          {ownHasStatus && ownGroup && latestOwnStatus && (
+            <button
+              type="button"
+              onClick={() => onOpenStatus(currentUser.user_id)}
+              className={`mt-5 flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                isDark
+                  ? "border-[#302844] bg-[#090714]/70 hover:bg-[#201A35]"
+                  : "border-[#E8E2F0] bg-[#F8F7FC] hover:bg-[#F1EDFA]"
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <p className={`text-[10px] font-bold uppercase tracking-wide ${
+                  isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"
+                }`}>
+                  Latest status · {relativeTime(latestOwnStatus.created_at)}
+                </p>
+                <p className={`mt-1 line-clamp-2 text-sm ${
+                  isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                }`}>
+                  {latestOwnStatus.content?.trim() ||
+                    (latestOwnMedia?.type?.startsWith("video/")
+                      ? "Video status"
+                      : latestOwnMedia
+                        ? "Photo status"
+                        : "Status update")}
+                </p>
+              </div>
+              {latestOwnMedia?.signedUrl &&
+                (latestOwnMedia.type?.startsWith("video/") ? (
+                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#C4B5FD]">
+                    <Video size={20} />
+                  </span>
+                ) : (
+                  <img
+                    src={latestOwnMedia.signedUrl}
+                    alt=""
+                    className="size-12 shrink-0 rounded-xl object-cover"
+                  />
+                ))}
+            </button>
+          )}
+
+          <div className={`mt-5 border-t pt-4 ${
+            isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+          }`}>
+            <p className={`text-xs leading-5 ${
+              isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+            }`}>
+              Add photos, videos or a text update. Choose how
+              long your moment stays available.
+            </p>
+          </div>
+        </div>
+
+        {/* Members heading */}
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className={`text-lg font-bold ${
+              isDark ? "text-white" : "text-[#191329]"
+            }`}>
+              Recent updates
+            </h2>
+
+            <p className={`mt-1 text-xs ${
+              isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+            }`}>
+              Status updates from your linked members
+            </p>
+          </div>
+
+          <span className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+            isDark
+              ? "border-[#302844] bg-white/[0.03] text-[#AAA3BB]"
+              : "border-[#E8E2F0] bg-white text-[#706B80]"
+          }`}>
+            {members.length} {members.length === 1 ? "person" : "people"}
+          </span>
+        </div>
+
+        {/* Members grid */}
+        {loading && groups.length === 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className={`h-32 animate-pulse rounded-3xl border ${
+                  isDark
+                    ? "border-white/[0.05] bg-white/[0.025]"
+                    : "border-[#E8E2F0] bg-white"
+                }`}
+              />
+            ))}
+          </div>
+        ) : members.length === 0 ? (
+          <div className={`rounded-[28px] border border-dashed px-5 py-12 text-center ${
+            isDark
+              ? "border-[#302844] bg-white/[0.015]"
+              : "border-[#D8CDEA] bg-white"
+          }`}>
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#A78BFA]">
+              <Sparkles size={25} />
+            </div>
+
+            <h3 className={`mt-4 text-base font-bold ${
+              isDark ? "text-white" : "text-[#191329]"
+            }`}>
+              No updates yet
+            </h3>
+
+            <p className={`mx-auto mt-2 max-w-xs text-sm leading-6 ${
+              isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+            }`}>
+              When your linked members share new moments,
+              their updates will appear here.
+            </p>
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              className={`mt-5 inline-flex items-center gap-2 text-sm font-semibold transition ${
+                isDark
+                  ? "text-[#A78BFA] hover:text-[#C4B5FD]"
+                  : "text-[#7C3AED] hover:text-[#6D28D9]"
+              }`}
+            >
+              Check again
+              <ArrowUpRight size={15} />
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {members.map((group) => {
               const latest = getLatestStatus(group);
+              const latestMedia = latest.attachments.find(
+                (attachment) => attachment.kind === "media"
+              );
+
               return (
                 <button
                   key={group.user_id}
                   type="button"
                   onClick={() => onOpenStatus(group.user_id)}
                   aria-label={`View ${group.full_name}'s status`}
-                  className="flex w-[76px] shrink-0 flex-col items-center gap-2 text-center"
+                  className={`group flex min-h-[190px] flex-col items-start justify-between overflow-hidden rounded-[26px] border p-4 text-left transition duration-300 hover:-translate-y-1 hover:border-[#A78BFA]/30 hover:shadow-xl sm:p-5 ${
+                    isDark
+                      ? "border-[#302844] bg-[#151225] hover:bg-[#201A35] hover:shadow-purple-950/20"
+                      : "border-[#E8E2F0] bg-white shadow-sm hover:bg-[#FCFAFF] hover:shadow-purple-950/10"
+                  }`}
                 >
-                  <span
-                    className="rounded-full p-[3px]"
-                    style={{
-                      background: group.hasUnseen
-                        ? "conic-gradient(from 180deg, #7C3AED, #C084FC, #A78BFA, #7C3AED)"
-                        : "conic-gradient(#302844, #55466F, #302844)",
-                    }}
-                  >
-                    <span className={`block rounded-full p-[3px] ${
-                      isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+                  <div className="flex w-full items-start justify-between">
+                    <div
+                      className="rounded-full p-[3px]"
+                      style={{
+                        background: group.hasUnseen
+                          ? "conic-gradient(from 180deg, #7C3AED, #C084FC, #A78BFA, #7C3AED)"
+                          : "conic-gradient(#302844, #55466F, #302844)",
+                      }}
+                    >
+                      <div className={`rounded-full p-[3px] ${
+                        isDark ? "bg-[#151225]" : "bg-white"
+                      }`}>
+                        <Avatar
+                          name={group.full_name}
+                          image={group.avatar_url}
+                          isDark={isDark}
+                        />
+                      </div>
+                    </div>
+
+                    <span className={`mt-1 h-2 w-2 rounded-full ${
+                      group.hasUnseen
+                        ? "bg-[#A78BFA] shadow-[0_0_10px_rgba(167,139,250,0.8)]"
+                        : isDark
+                          ? "bg-slate-700"
+                          : "bg-[#D8CDEA]"
+                    }`} />
+                  </div>
+
+                  <div className="w-full">
+                    <h3 className={`truncate text-sm font-bold ${
+                      isDark ? "text-white" : "text-[#191329]"
                     }`}>
-                      <Avatar
-                        name={group.full_name}
-                        image={group.avatar_url}
-                        isDark={isDark}
-                      />
-                    </span>
-                  </span>
-                  <span className={`w-full truncate text-xs font-medium ${
-                    isDark ? "text-[#F5F3FF]" : "text-[#191329]"
-                  }`}>
-                    {group.full_name}
-                  </span>
-                  <span className={`-mt-2 w-full truncate text-[10px] ${
-                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-                  }`}>
-                    {relativeTime(latest.created_at)}
-                  </span>
+                      {group.full_name}
+                    </h3>
+
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className={`text-[11px] ${
+                        isDark ? "text-slate-500" : "text-[#706B80]"
+                      }`}>
+                        {relativeTime(latest.created_at)}
+                      </span>
+
+                      <span className={`text-[10px] ${
+                        isDark ? "text-slate-500" : "text-[#706B80]"
+                      }`}>
+                        {group.statuses.length} updates
+                      </span>
+                    </div>
+
+                    <div className="mt-2 flex min-h-10 items-center gap-2">
+                      <p className={`line-clamp-2 min-w-0 flex-1 text-[11px] leading-4 ${
+                        isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                      }`}>
+                        {latest.content?.trim() ||
+                          (latestMedia?.type?.startsWith("video/")
+                            ? "Video status"
+                            : latestMedia
+                              ? "Photo status"
+                              : "Status update")}
+                      </p>
+                      {latestMedia?.signedUrl &&
+                        (latestMedia.type?.startsWith("video/") ? (
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#C4B5FD]">
+                            <Video size={18} />
+                          </span>
+                        ) : (
+                          <img
+                            src={latestMedia.signedUrl}
+                            alt=""
+                            className="size-10 shrink-0 rounded-xl object-cover"
+                          />
+                        ))}
+                    </div>
+
+                    <div className={`mt-3 h-1 overflow-hidden rounded-full ${
+                      isDark ? "bg-white/[0.06]" : "bg-[#F1EDFA]"
+                    }`}>
+                      <div className={`h-full rounded-full transition-all ${
+                        group.hasUnseen
+                          ? "w-full bg-[#7C3AED]"
+                          : isDark
+                            ? "w-1/3 bg-slate-600"
+                            : "w-1/3 bg-[#C4B5FD]"
+                      }`} />
+                    </div>
+                  </div>
                 </button>
               );
             })}
-
-            {members.length === 0 && !ownGroup?.statuses.length && (
-              <p className={`self-center px-2 text-sm ${
-                isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-              }`}>
-                No status updates yet. Add one or check back later.
-              </p>
-            )}
           </div>
         )}
 
