@@ -83,6 +83,8 @@ interface RightPanelProps {
 
   isConversationReady?: boolean;
 
+  notificationError?: string | null;
+
   onBack: () => void;
 
   onSendMessage?: (
@@ -380,6 +382,7 @@ export default function RightPanel({
   isLoadingMessages = false,
   messagesError,
   isConversationReady = false,
+  notificationError,
   onBack,
   onSendMessage,
   onDeleteMessage,
@@ -1712,6 +1715,14 @@ export default function RightPanel({
                   }
                   isDark={isDark}
                 />
+                {notificationError && (
+                  <p
+                    role="alert"
+                    className="py-3 text-xs text-red-600 dark:text-red-300"
+                  >
+                    {notificationError}
+                  </p>
+                )}
                 {ownPresenceError && (
                   <p
                     role="alert"
