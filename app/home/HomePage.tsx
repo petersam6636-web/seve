@@ -1494,12 +1494,10 @@ export default function HomePage({
         activeView !== "settings" &&
         activeView !== "update" && (
           <BottomNavigation
-            currentUser={currentUser}
-            theme={theme}
-            selectedChatId={selectedChatId}
-            onHome={handleOpenHome}
-            onNewGroup={() => setActiveView("create-group")}
-            onOpenSettings={handleOpenSettings}
+            activeTab="home"
+            onHomeClick={handleOpenHome}
+            onUpdateClick={handleOpenUpdate}
+            onSettingsClick={handleOpenSettings}
           />
         )}
       <style jsx global>{`
