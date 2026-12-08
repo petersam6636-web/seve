@@ -227,7 +227,7 @@ function Avatar({
   image: string | null;
 }) {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-blue-500 to-slate-800 text-sm font-bold text-white">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#7C3AED] to-[#201A35] text-sm font-bold text-white">
       {image ? (
         <img
           src={image}
@@ -1636,7 +1636,7 @@ export default function StatusPage({
             {currentSlide.music?.signedUrl && (
               <div className="absolute bottom-24 right-4 z-40 max-w-[220px] rounded-2xl border border-white/10 bg-black/50 p-2 backdrop-blur-md">
                 <div className="mb-2 flex items-center gap-2 text-[10px] text-white">
-                  <Music2 size={14} className="text-blue-300" />
+                  <Music2 size={14} className="text-[#C4B5FD]" />
 
                   <span className="truncate">
                     {currentSlide.music.name || "Background music"}

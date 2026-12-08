@@ -96,7 +96,7 @@ function Avatar({
     <div
       className={`relative ${dimension} flex shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-bold ${
         isDark
-          ? "bg-gradient-to-br from-blue-500/30 to-slate-700 text-white"
+          ? "bg-gradient-to-br from-[#7C3AED]/40 to-[#201A35] text-white"
           : "bg-gradient-to-br from-[#DDD6FE] to-[#C4B5FD] text-[#4C1D95]"
       }`}
     >
@@ -155,7 +155,7 @@ export default function StatusHome({
     <section
       className={`min-h-full w-full ${
         isDark
-          ? "bg-[#070B13] text-white"
+          ? "bg-[#090714] text-[#F5F3FF]"
           : "bg-[#F8F7FC] text-[#191329]"
       }`}
     >
@@ -181,10 +181,10 @@ export default function StatusHome({
             <div className="mb-2 flex items-center gap-2">
               <Sparkles
                 size={15}
-                className="text-blue-400"
+                className="text-[#A78BFA]"
               />
 
-              <span className={`text-[10px] font-bold uppercase tracking-[0.24em] ${isDark ? "text-blue-300" : "text-[#6D28D9]"}`}>
+              <span className={`text-[10px] font-bold uppercase tracking-[0.24em] ${isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"}`}>
                 Your moments
               </span>
             </div>
@@ -204,7 +204,7 @@ export default function StatusHome({
             onClick={onRefresh}
             disabled={loading}
             aria-label="Refresh statuses"
-            className={`flex h-11 w-11 items-center justify-center rounded-2xl border transition hover:border-blue-400/30 hover:bg-blue-500/10 hover:text-blue-500 disabled:opacity-40 ${
+            className={`flex h-11 w-11 items-center justify-center rounded-2xl border transition hover:border-[#A78BFA]/30 hover:bg-[#7C3AED]/10 hover:text-[#7C3AED] disabled:opacity-40 ${
               isDark
                 ? "border-white/[0.08] bg-white/[0.035] text-slate-400"
                 : "border-[#E8E2F0] bg-white text-[#706B80]"
@@ -238,11 +238,11 @@ export default function StatusHome({
                   background: ownHasStatus
                     ? "conic-gradient(from 180deg, #3B82F6, #60A5FA, #2563EB, #3B82F6)"
                     : isDark
-                      ? "linear-gradient(135deg, #26364D, #17263D)"
+                      ? "linear-gradient(135deg, #7C3AED, #201A35)"
                       : "linear-gradient(135deg, #E9DDFB, #C4B5FD)",
                 }}
               >
-                <div className={`rounded-full p-[3px] ${isDark ? "bg-[#0B1220]" : "bg-white"}`}>
+                <div className={`rounded-full p-[3px] ${isDark ? "bg-[#151225]" : "bg-white"}`}>
                   <Avatar
                     name={currentUser.full_name}
                     image={currentUser.avatar_url}
@@ -252,14 +252,14 @@ export default function StatusHome({
                 </div>
 
                 {!ownHasStatus && (
-                  <span className={`absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] bg-blue-500 text-white ${isDark ? "border-[#0B1220]" : "border-white"}`}>
+                  <span className={`absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-[3px] bg-[#7C3AED] text-white ${isDark ? "border-[#151225]" : "border-white"}`}>
                     <Plus size={16} strokeWidth={3} />
                   </span>
                 )}
               </button>
 
               <div className="min-w-0">
-                <span className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isDark ? "text-blue-300" : "text-[#6D28D9]"}`}>
+                <span className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"}`}>
                   Your status
                 </span>
 
@@ -278,7 +278,7 @@ export default function StatusHome({
             <button
               type="button"
               onClick={onAddStatus}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 px-5 text-sm font-bold text-white shadow-lg shadow-blue-500/15 transition hover:bg-blue-400 sm:w-auto"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#7C3AED] px-5 text-sm font-bold text-white shadow-lg shadow-purple-500/15 transition hover:bg-[#6D28D9] sm:w-auto"
             >
               <Plus size={18} />
               Add status
@@ -334,7 +334,7 @@ export default function StatusHome({
               ? "border-white/[0.10] bg-white/[0.015]"
               : "border-[#D8CDEA] bg-white"
           }`}>
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-400">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#A78BFA]">
               <Sparkles size={25} />
             </div>
 
@@ -352,7 +352,7 @@ export default function StatusHome({
               onClick={onRefresh}
               className={`mt-5 inline-flex items-center gap-2 text-sm font-semibold transition ${
                 isDark
-                  ? "text-blue-400 hover:text-blue-300"
+                  ? "text-[#A78BFA] hover:text-[#C4B5FD]"
                   : "text-[#7C3AED] hover:text-[#6D28D9]"
               }`}
             >
@@ -370,9 +370,9 @@ export default function StatusHome({
                   key={group.user_id}
                   type="button"
                   onClick={() => onOpenStatus(group.user_id)}
-                  className={`group flex min-h-[170px] flex-col items-start justify-between overflow-hidden rounded-[26px] border p-4 text-left transition duration-300 hover:-translate-y-1 hover:border-blue-400/30 hover:shadow-xl sm:p-5 ${
+                  className={`group flex min-h-[170px] flex-col items-start justify-between overflow-hidden rounded-[26px] border p-4 text-left transition duration-300 hover:-translate-y-1 hover:border-[#A78BFA]/30 hover:shadow-xl sm:p-5 ${
                     isDark
-                      ? "border-white/[0.07] bg-[#0B1220] hover:bg-[#101B2B] hover:shadow-blue-950/20"
+                      ? "border-[#302844] bg-[#151225] hover:bg-[#201A35] hover:shadow-purple-950/20"
                       : "border-[#E8E2F0] bg-white shadow-sm hover:bg-[#FCFAFF] hover:shadow-purple-950/10"
                   }`}
                 >
@@ -381,11 +381,11 @@ export default function StatusHome({
                       className="rounded-full p-[3px]"
                       style={{
                         background: group.hasUnseen
-                          ? "conic-gradient(from 180deg, #2563EB, #7DD3FC, #3B82F6, #2563EB)"
-                          : "conic-gradient(#334155, #475569, #334155)",
+                          ? "conic-gradient(from 180deg, #7C3AED, #C084FC, #A78BFA, #7C3AED)"
+                          : "conic-gradient(#302844, #55466F, #302844)",
                       }}
                     >
-                      <div className={`rounded-full p-[3px] ${isDark ? "bg-[#0B1220]" : "bg-white"}`}>
+                      <div className={`rounded-full p-[3px] ${isDark ? "bg-[#151225]" : "bg-white"}`}>
                         <Avatar
                           name={group.full_name}
                           image={group.avatar_url}
@@ -397,7 +397,7 @@ export default function StatusHome({
                     <span
                       className={`mt-1 h-2 w-2 rounded-full ${
                         group.hasUnseen
-                          ? "bg-blue-400 shadow-[0_0_10px_rgba(59,130,246,0.8)]"
+                          ? "bg-[#A78BFA] shadow-[0_0_10px_rgba(167,139,250,0.8)]"
                           : isDark
                             ? "bg-slate-700"
                             : "bg-[#D8CDEA]"
@@ -426,7 +426,7 @@ export default function StatusHome({
                       <div
                         className={`h-full rounded-full transition-all ${
                           group.hasUnseen
-                            ? "w-full bg-blue-500"
+                            ? "w-full bg-[#7C3AED]"
                             : isDark
                               ? "w-1/3 bg-slate-600"
                               : "w-1/3 bg-[#C4B5FD]"
@@ -445,7 +445,7 @@ export default function StatusHome({
             ? "border-white/[0.05] bg-white/[0.02]"
             : "border-[#E8E2F0] bg-white"
         }`}>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#A78BFA]">
             <Sparkles size={16} />
           </div>
 
