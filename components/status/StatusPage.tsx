@@ -19,7 +19,9 @@ import {
   ImagePlus,
   Loader2,
   Music2,
+  Pause,
   Plus,
+  Play,
   Send,
   Sparkles,
   Trash2,
@@ -73,14 +75,6 @@ const BACKGROUNDS = [
     value: "linear-gradient(135deg, #7C2D12 0%, #C2410C 55%, #9A3412 100%)",
   },
 ];
-
-const TEXT_POSITIONS = [
-  { value: "top", label: "Top" },
-  { value: "center", label: "Center" },
-  { value: "bottom", label: "Bottom" },
-  { value: "left", label: "Left" },
-  { value: "right", label: "Right" },
-] as const;
 
 type StatusPageProps = {
   userId: string;
@@ -161,23 +155,6 @@ function isVideoAttachment(
     attachment.type?.startsWith("video/") ||
     /\.(mp4|webm|mov|m4v)$/i.test(attachment.name || "")
   );
-}
-
-function getTextPositionClasses(
-  position: StatusAttachment["position"] = "center"
-) {
-  switch (position) {
-    case "top":
-      return "items-start justify-center text-center";
-    case "bottom":
-      return "items-end justify-center text-center";
-    case "left":
-      return "items-center justify-start text-left";
-    case "right":
-      return "items-center justify-end text-right";
-    default:
-      return "items-center justify-center text-center";
-  }
 }
 
 function formatTime(date: string) {
@@ -304,8 +281,6 @@ export default function StatusPage({
   const [mediaPreviews, setMediaPreviews] = useState<string[]>([]);
 
   const [content, setContent] = useState("");
-  const [textPosition, setTextPosition] =
-    useState<(typeof TEXT_POSITIONS)[number]["value"]>("center");
 
   const [expiryMinutes, setExpiryMinutes] =
     useState(DEFAULT_EXPIRY);
@@ -318,6 +293,8 @@ export default function StatusPage({
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const musicAudioRef = useRef<HTMLAudioElement>(null);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
 
   useEffect(() => {
     const textarea = contentTextareaRef.current;
@@ -325,6 +302,12 @@ export default function StatusPage({
     textarea.style.height = "auto";
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, [composerStep, content]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // -------------------------------------------------------
   // VIEWER STATE
@@ -725,7 +708,6 @@ export default function StatusPage({
     setMediaFiles([]);
     setMusicFile(null);
     setContent("");
-    setTextPosition("center");
     setExpiryMinutes(DEFAULT_EXPIRY);
     setSelectedBackground(BACKGROUNDS[0].value);
     setComposerStep("content");
@@ -858,7 +840,6 @@ export default function StatusPage({
         {
           kind: "style",
           background: selectedBackground,
-          position: textPosition,
         },
       ];
 
@@ -967,6 +948,12 @@ export default function StatusPage({
 
   const currentSlide = viewerSlides[viewerIndex] || null;
 
+  useEffect(() => {
+    setIsMusicPlaying(
+      Boolean(musicAudioRef.current && !musicAudioRef.current.paused)
+    );
+  }, [currentSlide?.status.id]);
+
   const goNext = useCallback(() => {
     if (viewerIndex + 1 >= viewerSlides.length) {
       setViewerUserId(null);
@@ -1074,11 +1061,15 @@ export default function StatusPage({
 
       {/* Success notification */}
       {notice && (
-        <div className={`fixed bottom-5 left-4 right-4 z-[120] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border p-4 shadow-2xl ${
-          isDark
-            ? "border-[#A78BFA]/20 bg-[#201A35]"
-            : "border-[#E8E2F0] bg-white"
-        }`}>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-4 right-4 top-5 z-[130] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border p-4 shadow-2xl ${
+            isDark
+              ? "border-[#A78BFA]/20 bg-[#201A35]"
+              : "border-[#E8E2F0] bg-white"
+          }`}
+        >
           <div className="flex items-center gap-2">
             <Check size={17} className="text-[#7C3AED] dark:text-[#A78BFA]" />
 
@@ -1207,7 +1198,7 @@ export default function StatusPage({
                     setContent(event.target.value)
                   }
                   maxLength={3000}
-                  rows={1}
+                  rows={3}
                   placeholder="What's happening?"
                   className={`max-h-56 min-h-14 w-full resize-none overflow-y-auto rounded-2xl border p-4 text-sm leading-7 outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
                     isDark
@@ -1274,33 +1265,6 @@ export default function StatusPage({
                       </button>
                     );
                   })}
-                </div>
-              </div>
-
-              <div>
-                <label className={`mb-3 block text-xs font-bold uppercase tracking-[0.15em] ${
-                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-                }`}>
-                  Text position
-                </label>
-                <div className="grid grid-cols-5 gap-2">
-                  {TEXT_POSITIONS.map((position) => (
-                    <button
-                      key={position.value}
-                      type="button"
-                      aria-pressed={textPosition === position.value}
-                      onClick={() => setTextPosition(position.value)}
-                      className={`min-h-10 rounded-xl border px-2 text-xs font-semibold transition ${
-                        textPosition === position.value
-                          ? "border-[#7C3AED] bg-[#F1EDFA] text-[#6D28D9] dark:bg-[#302844] dark:text-[#E9D5FF]"
-                          : isDark
-                            ? "border-[#302844] text-[#AAA3BB] hover:bg-white/[0.05]"
-                            : "border-[#E8E2F0] text-[#706B80] hover:bg-[#F8F7FC]"
-                      }`}
-                    >
-                      {position.label}
-                    </button>
-                  ))}
                 </div>
               </div>
 
@@ -1620,16 +1584,14 @@ export default function StatusPage({
               )
             ) : (
               <div
-                className={`absolute inset-0 flex p-8 pb-32 pt-28 sm:p-12 sm:pb-36 sm:pt-32 ${
-                  getTextPositionClasses(currentSlide.style?.position)
-                }`}
+                className="absolute inset-0 flex items-center justify-center p-10"
                 style={{
                   background:
                     currentSlide.style?.background ||
-                    "linear-gradient(135deg, #312E81, #7C3AED)",
+                    "linear-gradient(135deg, #020617, #1E3A8A)",
                 }}
               >
-                <p className="max-w-lg whitespace-pre-wrap break-words text-2xl font-bold leading-relaxed text-white drop-shadow-lg sm:text-4xl">
+                <p className="max-w-lg whitespace-pre-wrap break-words text-center text-2xl font-bold leading-relaxed text-white sm:text-4xl">
                   {currentSlide.status.content}
                 </p>
               </div>
@@ -1718,23 +1680,51 @@ export default function StatusPage({
 
             {/* Music controls */}
             {currentSlide.music?.signedUrl && (
-              <div className="absolute bottom-24 right-4 z-40 max-w-[220px] rounded-2xl border border-white/10 bg-black/50 p-2 backdrop-blur-md">
-                <div className="mb-2 flex items-center gap-2 text-[10px] text-white">
-                  <Music2 size={14} className="text-[#C4B5FD]" />
-
-                  <span className="truncate">
-                    {currentSlide.music.name || "Background music"}
-                  </span>
-                </div>
-
+              <div className="absolute bottom-24 right-4 z-40 flex max-w-[220px] items-center gap-2 rounded-2xl border border-white/10 bg-black/50 p-2 text-white backdrop-blur-md">
+                <Music2 size={14} className="shrink-0 text-[#C4B5FD]" />
+                <span className="min-w-0 flex-1 truncate text-[10px]">
+                  {currentSlide.music.name || "Background music"}
+                </span>
+                <button
+                  type="button"
+                  aria-label={
+                    isMusicPlaying
+                      ? "Pause background music"
+                      : "Play background music"
+                  }
+                  onClick={() => {
+                    const audio = musicAudioRef.current;
+                    if (!audio) return;
+                    if (audio.paused) {
+                      void audio.play().catch((playError: unknown) => {
+                        setError(
+                          getStatusErrorMessage(
+                            playError,
+                            "Could not play background music. Tap play to try again."
+                          )
+                        );
+                      });
+                    } else {
+                      audio.pause();
+                    }
+                  }}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
+                >
+                  {isMusicPlaying ? <Pause size={15} /> : <Play size={15} />}
+                </button>
                 <audio
+                  ref={musicAudioRef}
                   key={currentSlide.status.id}
                   src={currentSlide.music.signedUrl}
                   autoPlay
                   loop
-                  controls
                   preload="auto"
-                  className="h-8 w-full"
+                  onPlay={() => setIsMusicPlaying(true)}
+                  onPause={() => setIsMusicPlaying(false)}
+                  onError={() =>
+                    setError("Background music could not be played.")
+                  }
+                  className="hidden"
                 />
               </div>
             )}

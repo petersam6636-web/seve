@@ -18,7 +18,6 @@ export type StatusAttachment = {
   type?: string;
   size?: number;
   background?: string;
-  position?: "top" | "center" | "bottom" | "left" | "right";
   signedUrl?: string;
 };
 
