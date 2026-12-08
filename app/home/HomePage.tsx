@@ -1365,11 +1365,15 @@ export default function HomePage({
   const showLeftPanelOnMobile =
     activeView === "conversation" &&
     selectedChatId === null;
+  const shouldShowBottomNavigation =
+    activeView === "settings" ||
+    activeView === "update" ||
+    showLeftPanelOnMobile;
 
   return (
     <main
       data-theme={theme}
-      className={`page-navigation-enter mobile-chat-scrollbars touch-pan-y h-[100dvh] w-full overflow-hidden p-0 ${
+      className={`page-navigation-enter touch-pan-y h-[100dvh] w-full overflow-hidden p-0 ${
         theme === "dark"
           ? "bg-[#090714]"
           : "bg-[#F8F7FC]"
@@ -1490,40 +1494,21 @@ export default function HomePage({
           />
         </section>
       </div>
-      {activeView !== "create-group" &&
-        activeView !== "settings" &&
-        activeView !== "update" && (
-          <BottomNavigation
-            activeTab="home"
-            onHomeClick={handleOpenHome}
-            onUpdateClick={handleOpenUpdate}
-            onSettingsClick={handleOpenSettings}
-          />
-        )}
-      <style jsx global>{`
-        @media (max-width: 767px) {
-          .mobile-chat-scrollbars,
-          .mobile-chat-scrollbars * {
-            scrollbar-color: #7c3aed transparent;
-            scrollbar-width: thin;
+      {shouldShowBottomNavigation && (
+        <BottomNavigation
+          activeTab={
+            activeView === "settings"
+              ? "settings"
+              : activeView === "update"
+                ? "update"
+                : "home"
           }
-
-          .mobile-chat-scrollbars *::-webkit-scrollbar {
-            display: block !important;
-            height: 6px;
-            width: 6px;
-          }
-
-          .mobile-chat-scrollbars *::-webkit-scrollbar-thumb {
-            background: #7c3aed;
-            border-radius: 9999px;
-          }
-
-          .mobile-chat-scrollbars *::-webkit-scrollbar-track {
-            background: transparent;
-          }
-        }
-      `}</style>
+          onHomeClick={handleOpenHome}
+          onUpdateClick={handleOpenUpdate}
+          onSettingsClick={handleOpenSettings}
+          className="md:hidden"
+        />
+      )}
     </main>
   );
 }

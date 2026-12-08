@@ -145,6 +145,10 @@ export default function LeftPanel({
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileChat, setProfileChat] = useState<ChatListItem | null>(null);
+  const [expandedPhoto, setExpandedPhoto] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === "dark";
@@ -178,11 +182,16 @@ export default function LeftPanel({
     if (!profileChat) return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setProfileChat(null);
+      if (event.key !== "Escape") return;
+      if (expandedPhoto) {
+        setExpandedPhoto(null);
+      } else {
+        setProfileChat(null);
+      }
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [profileChat]);
+  }, [expandedPhoto, profileChat]);
 
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
@@ -214,6 +223,7 @@ export default function LeftPanel({
           ? `Last seen ${formatChatTime(profileChat.lastSeenAt)}`
           : "Offline"
     : "";
+  const profileAvatarUrl = profileChat?.avatarUrl;
 
   return (
     <aside
@@ -719,11 +729,27 @@ export default function LeftPanel({
             </div>
 
             <div className="mt-6 flex flex-col items-center text-center">
-              <Avatar
-                name={profileChat.title}
-                url={profileChat.avatarUrl}
-                size="large"
-              />
+              {profileAvatarUrl ? (
+                <button
+                  type="button"
+                  aria-label={`View larger photo of ${profileChat.title}`}
+                  onClick={() =>
+                    setExpandedPhoto({
+                      url: profileAvatarUrl,
+                      name: profileChat.title,
+                    })
+                  }
+                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                >
+                  <Avatar
+                    name={profileChat.title}
+                    url={profileAvatarUrl}
+                    size="large"
+                  />
+                </button>
+              ) : (
+                <Avatar name={profileChat.title} size="large" />
+              )}
               <h3 className="mt-3 max-w-full truncate text-lg font-bold">
                 {profileChat.title}
               </h3>
@@ -778,6 +804,44 @@ export default function LeftPanel({
                 </>
               )}
             </div>
+          </section>
+        </div>
+      )}
+
+      {expandedPhoto && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setExpandedPhoto(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${expandedPhoto.name}'s profile photo`}
+            className="relative h-[min(80vh,640px)] w-full max-w-[640px] rounded-2xl bg-black/20"
+          >
+            <button
+              type="button"
+              autoFocus
+              aria-label="Close enlarged photo"
+              onClick={() => setExpandedPhoto(null)}
+              className="absolute right-3 top-3 z-10 flex size-10 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75"
+            >
+              <X size={20} />
+            </button>
+            <div
+              role="img"
+              aria-label={expandedPhoto.name}
+              className="h-full w-full rounded-2xl"
+              style={{
+                backgroundImage: `url("${expandedPhoto.url}")`,
+                backgroundPosition: "center",
+                backgroundRepeat: "no-repeat",
+                backgroundSize: "contain",
+              }}
+            />
           </section>
         </div>
       )}

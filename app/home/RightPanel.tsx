@@ -295,6 +295,56 @@ function Avatar({
   );
 }
 
+function PhotoPreview({
+  photo,
+  isDark,
+  onClose,
+}: {
+  photo: { url: string; name: string };
+  isDark: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${photo.name}'s profile photo`}
+        className={`relative h-[min(80vh,640px)] w-full max-w-[640px] rounded-2xl ${
+          isDark ? "bg-[#151225]" : "bg-white"
+        }`}
+      >
+        <button
+          type="button"
+          autoFocus
+          aria-label="Close enlarged photo"
+          onClick={onClose}
+          className="absolute right-3 top-3 z-10 flex size-10 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/75"
+        >
+          <X size={20} />
+        </button>
+        <div
+          role="img"
+          aria-label={photo.name}
+          className="h-full w-full rounded-2xl"
+          style={{
+            backgroundImage: `url("${photo.url}")`,
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+            backgroundSize: "contain",
+          }}
+        />
+      </section>
+    </div>
+  );
+}
+
 function PreferenceRow({
   icon: Icon,
   title,
@@ -413,6 +463,10 @@ export default function RightPanel({
   );
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [expandedPhoto, setExpandedPhoto] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
@@ -522,13 +576,16 @@ export default function RightPanel({
       !selectedProfileId &&
       !isProfileEditorOpen &&
       !isGroupInfoOpen &&
-      !profileCropSource
+      !profileCropSource &&
+      !expandedPhoto
     ) {
       return;
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (profileCropSource) {
+      if (expandedPhoto) {
+        setExpandedPhoto(null);
+      } else if (profileCropSource) {
         setProfileCropSource(null);
       } else if (isGroupInfoOpen) {
         setIsGroupInfoOpen(false);
@@ -551,6 +608,7 @@ export default function RightPanel({
     isGroupInfoOpen,
     isProfileEditorOpen,
     profileCropSource,
+    expandedPhoto,
     selectedProfileId,
   ]);
 
@@ -1027,6 +1085,7 @@ export default function RightPanel({
   const viewedProfileAvatar = isViewingCurrentUser
     ? currentUser.avatarUrl
     : viewedMember?.profile_image;
+  const viewedGroupAvatar = chat?.avatarUrl;
   const viewedProfileEmail = isViewingCurrentUser
     ? currentUser.email
     : viewedMember?.email;
@@ -1160,11 +1219,30 @@ export default function RightPanel({
                 }`}
               >
                 <div className="flex items-center gap-4">
-                  <Avatar
-                    name={currentUser.name}
-                    url={currentUser.avatarUrl}
-                    size="large"
-                  />
+                  {currentUser.avatarUrl ? (
+                    <button
+                      type="button"
+                      aria-label="View larger profile photo"
+                      onClick={() => {
+                        const url = currentUser.avatarUrl;
+                        if (url) {
+                          setExpandedPhoto({
+                            url,
+                            name: currentUser.name,
+                          });
+                        }
+                      }}
+                      className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                    >
+                      <Avatar
+                        name={currentUser.name}
+                        url={currentUser.avatarUrl}
+                        size="large"
+                      />
+                    </button>
+                  ) : (
+                    <Avatar name={currentUser.name} size="large" />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold">{currentUser.name}</p>
                     <p className={`mt-1 truncate text-xs ${subtleText}`}>
@@ -1845,6 +1923,13 @@ export default function RightPanel({
             </section>
           </div>
         </div>
+        {expandedPhoto && (
+          <PhotoPreview
+            photo={expandedPhoto}
+            isDark={isDark}
+            onClose={() => setExpandedPhoto(null)}
+          />
+        )}
       </section>
     );
   }
@@ -2247,7 +2332,7 @@ export default function RightPanel({
   return (
     <section
       key={view}
-      className={`page-navigation-enter flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+      className={`page-navigation-enter mobile-hide-scrollbars flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
     >
       {/* CHAT HEADER */}
 
@@ -2904,7 +2989,27 @@ export default function RightPanel({
             {!showAddGroupMembers ? (
               <>
                 <div className="flex items-center gap-4 p-5 sm:p-6">
-                  <Avatar name={chat.title} url={chat.avatarUrl} size="large" />
+                  {viewedGroupAvatar ? (
+                    <button
+                      type="button"
+                      aria-label={`View larger photo of ${chat.title}`}
+                      onClick={() =>
+                        setExpandedPhoto({
+                          url: viewedGroupAvatar,
+                          name: chat.title,
+                        })
+                      }
+                      className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                    >
+                      <Avatar
+                        name={chat.title}
+                        url={viewedGroupAvatar}
+                        size="large"
+                      />
+                    </button>
+                  ) : (
+                    <Avatar name={chat.title} size="large" />
+                  )}
                   <div className="min-w-0">
                     <h3 className="truncate text-base font-bold">{chat.title}</h3>
                     <p className={`mt-1 text-sm ${subtleText}`}>
@@ -3143,11 +3248,27 @@ export default function RightPanel({
             </div>
 
             <div className="mt-6 flex flex-col items-center text-center">
-              <Avatar
-                name={viewedProfileName}
-                url={viewedProfileAvatar}
-                size="large"
-              />
+              {viewedProfileAvatar ? (
+                <button
+                  type="button"
+                  aria-label={`View larger photo of ${viewedProfileName}`}
+                  onClick={() =>
+                    setExpandedPhoto({
+                      url: viewedProfileAvatar,
+                      name: viewedProfileName,
+                    })
+                  }
+                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                >
+                  <Avatar
+                    name={viewedProfileName}
+                    url={viewedProfileAvatar}
+                    size="large"
+                  />
+                </button>
+              ) : (
+                <Avatar name={viewedProfileName} size="large" />
+              )}
               <h3 className="mt-3 max-w-full truncate text-lg font-bold">
                 {viewedProfileName}
               </h3>
@@ -3176,6 +3297,13 @@ export default function RightPanel({
             </div>
           </section>
         </div>
+      )}
+      {expandedPhoto && (
+        <PhotoPreview
+          photo={expandedPhoto}
+          isDark={isDark}
+          onClose={() => setExpandedPhoto(null)}
+        />
       )}
     </section>
   );
