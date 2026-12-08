@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import type { AddGroupMembersParams } from "@/types/member";
 import type {
   GetMembersResult,
   GetConversationResponse,
@@ -945,113 +946,48 @@ export async function getGroupMembershipsForUser(
 }
 
 export async function addGroupMembers(
-  groupId: string,
-  memberIds: string[],
-  userId: string
-): Promise<string[]> {
-  const uniqueMemberIds = [...new Set(memberIds.map((id) => id.trim()).filter(Boolean))];
-  if (!groupId.trim() || uniqueMemberIds.length === 0) {
-    throw new Error("Choose at least one member to add.");
-  }
+  params: AddGroupMembersParams
+): Promise<void> {
+  try {
+    const groupId = params.group_id?.trim();
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+    if (!groupId) {
+      throw new Error("Group ID is required.");
+    }
 
-  if (authError) throw new Error(formatSupabaseError(authError));
-  if (!user || user.id !== userId) {
-    throw new Error("Your session is no longer valid. Please sign in again.");
-  }
+    if (!Array.isArray(params.user_ids) || params.user_ids.length === 0) {
+      throw new Error("At least one member ID is required.");
+    }
 
-  const { data: group, error: groupError } = await supabase
-    .from(TABLES.CONVERSATION_GROUPS)
-    .select("created_by")
-    .eq("id", groupId)
-    .single();
+    const userIds = [
+      ...new Set(
+        params.user_ids
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          .map((id) => id.trim())
+      ),
+    ];
 
-  if (groupError) {
-    console.error("Could not verify group ownership:", groupError);
-    throw new Error(formatSupabaseError(groupError));
-  }
-  if (group.created_by !== user.id) {
-    throw new Error("Only the group creator can add members.");
-  }
+    if (userIds.length === 0) {
+      throw new Error("No valid member IDs were provided.");
+    }
 
-  const [groupMemberships, conversationMemberships] = await Promise.all([
-    supabase
-      .from(TABLES.USER_GROUPS)
-      .select("user_id")
-      .eq("group_id", groupId),
-    supabase
-      .from(TABLES.CONVERSATION_MEMBERS)
-      .select("user_id")
-      .eq("conversation_id", groupId),
-  ]);
+    const { error } = await supabase.rpc("add_group_members", {
+      p_group_id: groupId,
+      p_user_ids: userIds,
+    });
 
-  if (groupMemberships.error) {
-    console.error("Could not load group membership:", groupMemberships.error);
-    throw new Error(formatSupabaseError(groupMemberships.error));
-  }
-  if (conversationMemberships.error) {
-    console.error(
-      "Could not load conversation membership:",
-      conversationMemberships.error
+    if (error) {
+      console.error("Add group members error:", error);
+      throw new Error(error.message);
+    }
+  } catch (error) {
+    console.error("addGroupMembers failed:", error);
+    throw new Error(
+      error instanceof Error
+        ? error.message
+        : "An unexpected error occurred while adding group members."
     );
-    throw new Error(formatSupabaseError(conversationMemberships.error));
   }
-
-  const existingGroupMemberIds = new Set(
-    (groupMemberships.data ?? []).map(({ user_id }) => user_id)
-  );
-  const existingConversationMemberIds = new Set(
-    (conversationMemberships.data ?? []).map(({ user_id }) => user_id)
-  );
-  const membersToAdd = uniqueMemberIds.filter(
-    (memberId) => !existingGroupMemberIds.has(memberId)
-  );
-  if (membersToAdd.length === 0) return [];
-
-  const groupRowsToAdd = membersToAdd.map((memberId) => ({
-    group_id: groupId,
-    user_id: memberId,
-  }));
-  const conversationRowsToAdd = membersToAdd
-    .filter((memberId) => !existingConversationMemberIds.has(memberId))
-    .map((memberId) => ({
-      conversation_id: groupId,
-      user_id: memberId,
-    }));
-
-  if (groupRowsToAdd.length > 0) {
-    const { error } = await supabase.from(TABLES.USER_GROUPS).insert(groupRowsToAdd);
-    if (error) {
-      console.error("Could not add group members:", error);
-      throw new Error(formatSupabaseError(error));
-    }
-  }
-
-  if (conversationRowsToAdd.length > 0) {
-    const { error } = await supabase
-      .from(TABLES.CONVERSATION_MEMBERS)
-      .insert(conversationRowsToAdd);
-    if (error) {
-      console.error("Could not add conversation members:", error);
-      if (groupRowsToAdd.length > 0) {
-        const { error: rollbackError } = await supabase
-          .from(TABLES.USER_GROUPS)
-          .delete()
-          .eq("group_id", groupId)
-          .in("user_id", membersToAdd);
-        if (rollbackError) {
-          console.error("Could not roll back new group memberships:", rollbackError);
-        }
-      }
-      throw new Error(formatSupabaseError(error));
-    }
-  }
-
-  return membersToAdd;
 }
 
 export async function getUnreadConversationSummaries(
@@ -1111,6 +1047,65 @@ export async function getUnreadConversationSummaries(
       lastMessageAt: message.created_at,
       preview,
     };
+  }
+
+  const { data: unreadGroupReads, error: groupReadsError } = await supabase
+    .from(TABLES.CONVERSATION_MESSAGE_READS)
+    .select("message_id")
+    .eq("user_id", userId)
+    .eq("is_read", false);
+
+  if (groupReadsError) {
+    console.error("Could not load unread group message receipts:", groupReadsError);
+    throw new Error(formatSupabaseError(groupReadsError));
+  }
+
+  const unreadGroupMessageIds = [
+    ...new Set((unreadGroupReads ?? []).map(({ message_id }) => message_id)),
+  ];
+
+  if (unreadGroupMessageIds.length > 0) {
+    const { data: unreadGroupMessages, error: groupMessagesError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .select("id, conversation_id, sender_id, content, attachments, created_at")
+      .in("id", unreadGroupMessageIds)
+      .eq("link_delete", false)
+      .neq("sender_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (groupMessagesError) {
+      console.error("Could not load unread group messages:", groupMessagesError);
+      throw new Error(formatSupabaseError(groupMessagesError));
+    }
+
+    for (const message of unreadGroupMessages ?? []) {
+      const groupId = message.conversation_id;
+      if (
+        !groupId ||
+        !groupConversationIds.has(groupId) ||
+        !message.sender_id
+      ) {
+        continue;
+      }
+
+      const existing = summaries[groupId];
+      const attachments = Array.isArray(message.attachments)
+        ? message.attachments
+        : [];
+      const preview =
+        message.content?.trim() ||
+        (attachments.length > 0 ? "Photo or attachment" : "New message");
+
+      if (existing) {
+        existing.unreadCount += 1;
+      } else {
+        summaries[groupId] = {
+          unreadCount: 1,
+          lastMessageAt: message.created_at,
+          preview,
+        };
+      }
+    }
   }
 
   return summaries;

@@ -363,6 +363,13 @@ export type Database = {
         Args: Record<string, never>;
         Returns: ConversationGroupRecord[];
       };
+      add_group_members: {
+        Args: {
+          p_group_id: string;
+          p_user_ids: string[];
+        };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
