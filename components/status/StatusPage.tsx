@@ -49,30 +49,38 @@ const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60;
 
 const BACKGROUNDS = [
   {
-    name: "Violet",
+    name: "Purple",
     value: "linear-gradient(135deg, #312E81 0%, #7C3AED 55%, #C084FC 100%)",
   },
   {
-    name: "Orchid",
-    value: "linear-gradient(135deg, #581C87 0%, #9333EA 55%, #E879F9 100%)",
+    name: "Pink",
+    value: "linear-gradient(135deg, #831843 0%, #BE185D 55%, #9D174D 100%)",
   },
   {
-    name: "Plum",
-    value: "linear-gradient(135deg, #3B0764 0%, #7E22CE 55%, #C084FC 100%)",
+    name: "Lime",
+    value: "linear-gradient(135deg, #365314 0%, #4D7C0F 55%, #3F6212 100%)",
   },
   {
-    name: "Dusk",
-    value: "linear-gradient(135deg, #1E1B4B 0%, #6D28D9 55%, #F472B6 100%)",
+    name: "Green",
+    value: "linear-gradient(135deg, #064E3B 0%, #047857 55%, #065F46 100%)",
   },
   {
-    name: "Rose",
-    value: "linear-gradient(135deg, #701A75 0%, #A21CAF 50%, #F0ABFC 100%)",
+    name: "Yellow",
+    value: "linear-gradient(135deg, #713F12 0%, #A16207 55%, #854D0E 100%)",
   },
   {
-    name: "Grape",
-    value: "linear-gradient(135deg, #2E1065 0%, #6B21A8 60%, #A855F7 100%)",
+    name: "Coral",
+    value: "linear-gradient(135deg, #7C2D12 0%, #C2410C 55%, #9A3412 100%)",
   },
 ];
+
+const TEXT_POSITIONS = [
+  { value: "top", label: "Top" },
+  { value: "center", label: "Center" },
+  { value: "bottom", label: "Bottom" },
+  { value: "left", label: "Left" },
+  { value: "right", label: "Right" },
+] as const;
 
 type StatusPageProps = {
   userId: string;
@@ -153,6 +161,23 @@ function isVideoAttachment(
     attachment.type?.startsWith("video/") ||
     /\.(mp4|webm|mov|m4v)$/i.test(attachment.name || "")
   );
+}
+
+function getTextPositionClasses(
+  position: StatusAttachment["position"] = "center"
+) {
+  switch (position) {
+    case "top":
+      return "items-start justify-center text-center";
+    case "bottom":
+      return "items-end justify-center text-center";
+    case "left":
+      return "items-center justify-start text-left";
+    case "right":
+      return "items-center justify-end text-right";
+    default:
+      return "items-center justify-center text-center";
+  }
 }
 
 function formatTime(date: string) {
@@ -279,6 +304,8 @@ export default function StatusPage({
   const [mediaPreviews, setMediaPreviews] = useState<string[]>([]);
 
   const [content, setContent] = useState("");
+  const [textPosition, setTextPosition] =
+    useState<(typeof TEXT_POSITIONS)[number]["value"]>("center");
 
   const [expiryMinutes, setExpiryMinutes] =
     useState(DEFAULT_EXPIRY);
@@ -290,6 +317,14 @@ export default function StatusPage({
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
+  const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const textarea = contentTextareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [composerStep, content]);
 
   // -------------------------------------------------------
   // VIEWER STATE
@@ -605,7 +640,22 @@ export default function StatusPage({
       )
     );
 
-    setViewerIndex(0);
+    const newestOwnStatusIndex =
+      targetUserId === userId
+        ? targetGroup.statuses.slice(0, -1).reduce(
+            (slideCount, status) =>
+              slideCount +
+              Math.max(
+                1,
+                status.attachments.filter(
+                  (attachment) => attachment.kind === "media"
+                ).length
+              ),
+            0
+          )
+        : 0;
+
+    setViewerIndex(newestOwnStatusIndex);
     setViewerProgress(0);
     setViewerUserId(targetUserId);
   };
@@ -675,6 +725,7 @@ export default function StatusPage({
     setMediaFiles([]);
     setMusicFile(null);
     setContent("");
+    setTextPosition("center");
     setExpiryMinutes(DEFAULT_EXPIRY);
     setSelectedBackground(BACKGROUNDS[0].value);
     setComposerStep("content");
@@ -807,6 +858,7 @@ export default function StatusPage({
         {
           kind: "style",
           background: selectedBackground,
+          position: textPosition,
         },
       ];
 
@@ -1149,14 +1201,15 @@ export default function StatusPage({
                 </label>
 
                 <textarea
+                  ref={contentTextareaRef}
                   value={content}
                   onChange={(event) =>
                     setContent(event.target.value)
                   }
                   maxLength={3000}
-                  rows={3}
+                  rows={1}
                   placeholder="What's happening?"
-                  className={`w-full resize-y rounded-2xl border p-4 text-sm leading-7 outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                  className={`max-h-56 min-h-14 w-full resize-none overflow-y-auto rounded-2xl border p-4 text-sm leading-7 outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
                     isDark
                       ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#706B80]"
                       : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#AAA3BB]"
@@ -1221,6 +1274,33 @@ export default function StatusPage({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div>
+                <label className={`mb-3 block text-xs font-bold uppercase tracking-[0.15em] ${
+                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                }`}>
+                  Text position
+                </label>
+                <div className="grid grid-cols-5 gap-2">
+                  {TEXT_POSITIONS.map((position) => (
+                    <button
+                      key={position.value}
+                      type="button"
+                      aria-pressed={textPosition === position.value}
+                      onClick={() => setTextPosition(position.value)}
+                      className={`min-h-10 rounded-xl border px-2 text-xs font-semibold transition ${
+                        textPosition === position.value
+                          ? "border-[#7C3AED] bg-[#F1EDFA] text-[#6D28D9] dark:bg-[#302844] dark:text-[#E9D5FF]"
+                          : isDark
+                            ? "border-[#302844] text-[#AAA3BB] hover:bg-white/[0.05]"
+                            : "border-[#E8E2F0] text-[#706B80] hover:bg-[#F8F7FC]"
+                      }`}
+                    >
+                      {position.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1504,6 +1584,8 @@ export default function StatusPage({
                   autoPlay
                   controls
                   playsInline
+                  preload="auto"
+                  onError={() => setError("This video could not be played. Try refreshing the status or checking your connection.")}
                   onEnded={goNext}
                   onTimeUpdate={(event) => {
                     const video = event.currentTarget;
@@ -1538,14 +1620,16 @@ export default function StatusPage({
               )
             ) : (
               <div
-                className="absolute inset-0 flex items-center justify-center p-10"
+                className={`absolute inset-0 flex p-8 pb-32 pt-28 sm:p-12 sm:pb-36 sm:pt-32 ${
+                  getTextPositionClasses(currentSlide.style?.position)
+                }`}
                 style={{
                   background:
                     currentSlide.style?.background ||
-                    "linear-gradient(135deg, #020617, #1E3A8A)",
+                    "linear-gradient(135deg, #312E81, #7C3AED)",
                 }}
               >
-                <p className="max-w-lg whitespace-pre-wrap break-words text-center text-2xl font-bold leading-relaxed text-white sm:text-4xl">
+                <p className="max-w-lg whitespace-pre-wrap break-words text-2xl font-bold leading-relaxed text-white drop-shadow-lg sm:text-4xl">
                   {currentSlide.status.content}
                 </p>
               </div>
@@ -1649,6 +1733,7 @@ export default function StatusPage({
                   autoPlay
                   loop
                   controls
+                  preload="auto"
                   className="h-8 w-full"
                 />
               </div>

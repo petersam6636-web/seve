@@ -1502,20 +1502,20 @@ export default function HomePage({
       {shouldShowBottomNavigation &&
         !leftPanelOverlayOpen &&
         !rightPanelOverlayOpen && (
-        <BottomNavigation
-          activeTab={
-            activeView === "settings"
-              ? "settings"
-              : activeView === "update"
-                ? "update"
-                : "home"
-          }
-          onHomeClick={handleOpenHome}
-          onUpdateClick={handleOpenUpdate}
-          onSettingsClick={handleOpenSettings}
-          className="md:hidden"
-        />
-      )}
+          <BottomNavigation
+            activeTab={
+              activeView === "settings"
+                ? "settings"
+                : activeView === "update"
+                  ? "update"
+                  : "home"
+            }
+            onHomeClick={handleOpenHome}
+            onUpdateClick={handleOpenUpdate}
+            onSettingsClick={handleOpenSettings}
+            className="md:hidden"
+          />
+        )}
     </main>
   );
 }
