@@ -110,6 +110,16 @@ type ViewerSlide = {
   style: StatusAttachment | null;
 };
 
+type StatusCacheEntry = {
+  groups: StatusGroup[];
+  updatedAt: number;
+  currentUserName: string;
+  currentUserAvatar: string | null;
+};
+
+const STATUS_CACHE_TTL_MS = 30_000;
+const statusCache = new Map<string, StatusCacheEntry>();
+
 function getStatusErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   if (
@@ -255,8 +265,12 @@ export default function StatusPage({
   // STATUS DATA
   // -------------------------------------------------------
 
-  const [groups, setGroups] = useState<StatusGroup[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [groups, setGroups] = useState<StatusGroup[]>(
+    () => statusCache.get(userId)?.groups ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => !statusCache.has(userId)
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -334,8 +348,23 @@ export default function StatusPage({
   // LOAD MEMBERS AND THEIR ACTIVE STATUSES
   // -------------------------------------------------------
 
-  const loadEverything = useCallback(async () => {
+  const loadEverything = useCallback(async (
+    { force = false }: { force?: boolean } = {}
+  ) => {
     if (!userId) return;
+
+    const cached = statusCache.get(userId);
+    const matchesCurrentUser =
+      cached?.currentUserName === currentUserName &&
+      cached.currentUserAvatar === currentUserAvatar;
+
+    if (cached && matchesCurrentUser) {
+      setGroups(cached.groups);
+      if (!force && Date.now() - cached.updatedAt < STATUS_CACHE_TTL_MS) {
+        setLoading(false);
+        return;
+      }
+    }
 
     try {
       setLoading(true);
@@ -414,6 +443,12 @@ export default function StatusPage({
       const userIds = Array.from(uniqueProfiles.keys());
 
       if (userIds.length === 0) {
+        statusCache.set(userId, {
+          groups: [],
+          updatedAt: Date.now(),
+          currentUserName,
+          currentUserAvatar,
+        });
         setGroups([]);
         return;
       }
@@ -525,6 +560,12 @@ export default function StatusPage({
         );
       });
 
+      statusCache.set(userId, {
+        groups: nextGroups,
+        updatedAt: Date.now(),
+        currentUserName,
+        currentUserAvatar,
+      });
       setGroups(nextGroups);
     } catch (err) {
       console.error("Status loading error:", err);
@@ -558,7 +599,7 @@ export default function StatusPage({
         () => {
           // Reload members' statuses whenever an accessible
           // status row is inserted, updated or deleted.
-          void loadEverything();
+          void loadEverything({ force: true });
         }
       )
       .subscribe((status: string) => {
@@ -615,6 +656,18 @@ export default function StatusPage({
       seenKey,
       lastStatus.created_at
     );
+
+    const cached = statusCache.get(userId);
+    if (cached) {
+      statusCache.set(userId, {
+        ...cached,
+        groups: cached.groups.map((group) =>
+          group.user_id === targetUserId
+            ? { ...group, hasUnseen: false }
+            : group
+        ),
+      });
+    }
 
     setGroups((previous) =>
       previous.map((group) =>
@@ -870,7 +923,7 @@ export default function StatusPage({
       setNotice("Your status has been posted successfully.");
 
       // Immediately reload this user's status collection.
-      await loadEverything();
+      await loadEverything({ force: true });
     } catch (err) {
       console.error("Status creation error:", err);
 
@@ -1051,7 +1104,7 @@ export default function StatusPage({
           setComposerOpen(true);
         }}
         onOpenStatus={openStatus}
-        onRefresh={() => void loadEverything()}
+        onRefresh={() => void loadEverything({ force: true })}
       />
 
       {/* Error notification */}
