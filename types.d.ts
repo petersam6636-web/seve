@@ -449,6 +449,7 @@ export interface MessageAttachment {
   name: string;
   content_type: string;
   size: number;
+  url?: string;
 }
 
 export interface Message {
