@@ -1,15 +1,11 @@
-
 "use client";
 
-import {
-  ChevronDown,
-  ChevronUp,
-  Clock3,
-  ShieldCheck,
-} from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Clock3, ShieldCheck } from "lucide-react";
 
 const MIN_MINUTES = 5;
 const MAX_MINUTES = 7 * 24 * 60;
+const ROW_HEIGHT = 40;
 
 type ExpireSelectorProps = {
   valueMinutes: number;
@@ -18,91 +14,100 @@ type ExpireSelectorProps = {
   isDark: boolean;
 };
 
-type PickerColumnProps = {
+type WheelColumnProps = {
   label: string;
   value: number;
-  step: number;
-  total: number;
-  onUp: () => void;
-  onDown: () => void;
-  upDisabled: boolean;
-  downDisabled: boolean;
+  max: number;
   isDark: boolean;
+  disabled: boolean;
+  onChange: (value: number) => void;
 };
 
-function PickerColumn({
+function WheelColumn({
   label,
   value,
-  step,
-  total,
-  onUp,
-  onDown,
-  upDisabled,
-  downDisabled,
+  max,
   isDark,
-}: PickerColumnProps) {
-  const previous = Math.max(0, value - 1);
-  const next = Math.min(total, value + 1);
+  disabled,
+  onChange,
+}: WheelColumnProps) {
+  const wheelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (wheelRef.current) {
+      wheelRef.current.scrollTo({
+        top: value * ROW_HEIGHT,
+        behavior: "auto",
+      });
+    }
+  }, [value]);
+
+  const updateFromScroll = (scrollTop: number) => {
+    const nextValue = Math.min(
+      max,
+      Math.max(0, Math.round(scrollTop / ROW_HEIGHT))
+    );
+    if (nextValue !== value) onChange(nextValue);
+  };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-center">
-      <span className={`mb-3 text-[10px] font-bold uppercase tracking-[0.2em] ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
-        {label}
-      </span>
-
-      <div className={`flex w-full flex-col items-center rounded-2xl border px-2 py-2 ${
-        isDark
-          ? "border-white/[0.07] bg-[#070B13]/80"
-          : "border-[#E8E2F0] bg-[#F8F7FC]"
+    <div className="min-w-0 flex-1 text-center">
+      <p className={`mb-2 text-[10px] font-bold uppercase tracking-[0.16em] ${
+        isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
       }`}>
-        <button
-          type="button"
-          onClick={onUp}
-          disabled={upDisabled}
-          aria-label={`Increase ${label.toLowerCase()}`}
-          className={`flex h-9 w-full items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-20 ${
+        {label}
+      </p>
+      <div className="relative">
+        <div
+          ref={wheelRef}
+          role="listbox"
+          aria-label={label}
+          aria-valuenow={value}
+          aria-valuemin={0}
+          aria-valuemax={max}
+          tabIndex={disabled ? -1 : 0}
+          onScroll={(event) => updateFromScroll(event.currentTarget.scrollTop)}
+          onKeyDown={(event) => {
+            const direction =
+              event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+            if (!direction) return;
+            event.preventDefault();
+            onChange(Math.min(max, Math.max(0, value + direction)));
+          }}
+          className={`mobile-hide-scrollbars h-40 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl border py-[60px] outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
             isDark
-              ? "text-slate-500 hover:bg-white/[0.05] hover:text-white"
-              : "text-[#706B80] hover:bg-[#F1EDFA] hover:text-[#191329]"
+              ? "border-[#302844] bg-[#090714]"
+              : "border-[#E8E2F0] bg-[#F8F7FC]"
           }`}
         >
-          <ChevronUp size={19} />
-        </button>
-
-        <span className={`my-1 text-sm font-semibold tabular-nums ${isDark ? "text-slate-600" : "text-[#AAA3BB]"}`}>
-          {String(previous).padStart(2, "0")}
-        </span>
-
-        <span className={`my-1 flex h-14 w-full items-center justify-center rounded-xl border text-3xl font-bold tabular-nums shadow-[0_0_25px_rgba(59,130,246,0.08)] ${
-          isDark
-            ? "border-blue-400/20 bg-blue-500/[0.09] text-white"
-            : "border-[#C4B5FD] bg-[#F1EDFA] text-[#4C1D95]"
-        }`}>
-          {String(value).padStart(2, "0")}
-        </span>
-
-        <span className={`my-1 text-sm font-semibold tabular-nums ${isDark ? "text-slate-600" : "text-[#AAA3BB]"}`}>
-          {String(next).padStart(2, "0")}
-        </span>
-
-        <button
-          type="button"
-          onClick={onDown}
-          disabled={downDisabled}
-          aria-label={`Decrease ${label.toLowerCase()}`}
-          className={`flex h-9 w-full items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-20 ${
-            isDark
-              ? "text-slate-500 hover:bg-white/[0.05] hover:text-white"
-              : "text-[#706B80] hover:bg-[#F1EDFA] hover:text-[#191329]"
-          }`}
-        >
-          <ChevronDown size={19} />
-        </button>
+          {Array.from({ length: max + 1 }, (_, option) => (
+            <button
+              key={option}
+              type="button"
+              role="option"
+              aria-selected={value === option}
+              tabIndex={value === option ? 0 : -1}
+              disabled={disabled}
+              onClick={() => onChange(option)}
+              className={`flex h-10 w-full snap-center items-center justify-center text-lg font-semibold tabular-nums transition disabled:cursor-not-allowed ${
+                option === value
+                  ? isDark
+                    ? "bg-[#302844]/70 text-[#F5F3FF]"
+                    : "bg-[#F1EDFA] text-[#4C1D95]"
+                  : isDark
+                    ? "text-[#706B80] hover:text-[#AAA3BB]"
+                    : "text-[#AAA3BB] hover:text-[#706B80]"
+              }`}
+            >
+              {String(option).padStart(2, "0")}
+            </button>
+          ))}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-1 top-1/2 h-10 -translate-y-1/2 rounded-xl border border-[#A78BFA]/40"
+        />
       </div>
-
-      <span className={`mt-2 text-[10px] ${isDark ? "text-slate-600" : "text-[#AAA3BB]"}`}>
-        {step === 1440 ? "24-hour steps" : step === 60 ? "60-minute steps" : "1-minute steps"}
-      </span>
     </div>
   );
 }
@@ -114,14 +119,8 @@ function formatDuration(totalMinutes: number) {
 
   const parts: string[] = [];
 
-  if (days > 0) {
-    parts.push(`${days} ${days === 1 ? "day" : "days"}`);
-  }
-
-  if (hours > 0) {
-    parts.push(`${hours} ${hours === 1 ? "hour" : "hours"}`);
-  }
-
+  if (days > 0) parts.push(`${days} ${days === 1 ? "day" : "days"}`);
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? "hour" : "hours"}`);
   if (minutes > 0) {
     parts.push(`${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
   }
@@ -139,159 +138,104 @@ export default function ExpireSelector({
     MAX_MINUTES,
     Math.max(MIN_MINUTES, valueMinutes)
   );
-
   const days = Math.floor(safeValue / 1440);
-
-  const hours = Math.floor(
-    (safeValue % 1440) / 60
-  );
-
+  const hours = Math.floor((safeValue % 1440) / 60);
   const minutes = safeValue % 60;
+  const expirationDate = new Date(Date.now() + safeValue * 60_000);
 
-  const adjust = (amount: number) => {
-    onChange(
-      Math.min(
-        MAX_MINUTES,
-        Math.max(MIN_MINUTES, safeValue + amount)
-      )
-    );
+  const updateDuration = (
+    unit: "days" | "hours" | "minutes",
+    nextValue: number
+  ) => {
+    const nextDays = unit === "days" ? nextValue : days;
+    const nextHours = unit === "hours" ? nextValue : hours;
+    const nextMinutes = unit === "minutes" ? nextValue : minutes;
+    const total = nextDays * 1440 + nextHours * 60 + nextMinutes;
+    onChange(Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, total)));
   };
 
-  const presets = [
-    { label: "5 min", value: 5 },
-    { label: "1 hour", value: 60 },
-    { label: "6 hours", value: 360 },
-    { label: "24 hours", value: 1440 },
-    { label: "3 days", value: 4320 },
-    { label: "7 days", value: 10080 },
-  ];
-
-  const expirationDate = new Date(
-    Date.now() + safeValue * 60_000
-  );
-
   return (
-    <div className={`w-full space-y-5 rounded-3xl border p-4 sm:p-5 ${
-      isDark
-        ? "border-white/[0.08] bg-[#0B1220]"
-        : "border-[#E8E2F0] bg-white"
-    }`}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-400">
-            <Clock3 size={20} />
-          </div>
-
-          <div>
-            <h3 className={`text-sm font-bold ${isDark ? "text-white" : "text-[#191329]"}`}>
-              Status expiration
-            </h3>
-
-            <p className={`text-xs ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
-              Choose how long your status stays visible
-            </p>
-          </div>
+    <section
+      aria-label="Status expiration"
+      className={`w-full rounded-3xl border p-4 sm:p-5 ${
+        isDark
+          ? "border-[#302844] bg-[#151225]"
+          : "border-[#E8E2F0] bg-white"
+      }`}
+    >
+      <div className="mb-5 flex items-center gap-3">
+        <div className="flex size-10 items-center justify-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+          <Clock3 size={20} />
         </div>
-
-        <ShieldCheck
-          size={19}
-          className="text-blue-400"
-        />
+        <div>
+          <h3 className={`text-sm font-bold ${
+            isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+          }`}>
+            Choose expiry
+          </h3>
+          <p className={`text-xs ${
+            isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+          }`}>
+            Scroll each wheel to set how long it stays visible.
+          </p>
+        </div>
+        <ShieldCheck className="ml-auto text-[#7C3AED] dark:text-[#A78BFA]" size={19} />
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <PickerColumn
+        <WheelColumn
           label="Days"
           value={days}
-          step={1440}
-          total={7}
-          onUp={() => adjust(1440)}
-          onDown={() => adjust(-1440)}
-          upDisabled={safeValue + 1440 > MAX_MINUTES || disabled}
-          downDisabled={safeValue - 1440 < MIN_MINUTES || disabled}
+          max={7}
           isDark={isDark}
+          disabled={disabled}
+          onChange={(value) => updateDuration("days", value)}
         />
-
-        <PickerColumn
+        <WheelColumn
           label="Hours"
           value={hours}
-          step={60}
-          total={23}
-          onUp={() => adjust(60)}
-          onDown={() => adjust(-60)}
-          upDisabled={safeValue + 60 > MAX_MINUTES || disabled}
-          downDisabled={safeValue - 60 < MIN_MINUTES || disabled}
+          max={23}
           isDark={isDark}
+          disabled={disabled}
+          onChange={(value) => updateDuration("hours", value)}
         />
-
-        <PickerColumn
+        <WheelColumn
           label="Minutes"
           value={minutes}
-          step={1}
-          total={59}
-          onUp={() => adjust(1)}
-          onDown={() => adjust(-1)}
-          upDisabled={safeValue >= MAX_MINUTES || disabled}
-          downDisabled={safeValue <= MIN_MINUTES || disabled}
+          max={59}
           isDark={isDark}
+          disabled={disabled}
+          onChange={(value) => updateDuration("minutes", value)}
         />
       </div>
 
-      <div className={`rounded-2xl border p-4 ${
+      <div className={`mt-5 rounded-2xl border p-4 ${
         isDark
-          ? "border-blue-400/15 bg-blue-500/[0.06]"
+          ? "border-[#302844] bg-[#090714]"
           : "border-[#DDD6FE] bg-[#F8F7FC]"
       }`}>
-        <span className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isDark ? "text-blue-300/70" : "text-[#6D28D9]"}`}>
-          Your status will expire in
-        </span>
-
-        <p className={`mt-1 text-xl font-bold ${isDark ? "text-white" : "text-[#191329]"}`}>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7C3AED] dark:text-[#C4B5FD]">
+          Expires in
+        </p>
+        <p className={`mt-1 text-lg font-bold ${
+          isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+        }`}>
           {formatDuration(safeValue)}
         </p>
-
-        <p className={`mt-2 text-xs ${isDark ? "text-slate-400" : "text-[#706B80]"}`}>
+        <p className={`mt-1 text-xs ${
+          isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+        }`}>
           {expirationDate.toLocaleString(undefined, {
             dateStyle: "medium",
             timeStyle: "short",
           })}
         </p>
       </div>
-
-      <div className="space-y-3">
-        <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
-          Quick select
-        </p>
-
-        <div className="flex flex-wrap gap-2">
-          {presets.map((preset) => {
-            const active = safeValue === preset.value;
-
-            return (
-              <button
-                key={preset.value}
-                type="button"
-                disabled={disabled}
-                onClick={() => onChange(preset.value)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-40 ${
-                  active
-                    ? "border-blue-400/50 bg-blue-500/15 text-blue-300"
-                    : isDark
-                      ? "border-white/[0.08] bg-white/[0.025] text-slate-400 hover:border-blue-400/30 hover:text-white"
-                      : "border-[#E8E2F0] bg-white text-[#706B80] hover:border-[#A78BFA] hover:text-[#4C1D95]"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <p className={`text-[11px] leading-5 ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
-        Minimum: 5 minutes. Maximum: 7 days. Every new status
-        gets its own expiration time.
+      <p className={`mt-4 text-[11px] ${
+        isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+      }`}>
+        Minimum: 5 minutes. Maximum: 7 days.
       </p>
-    </div>
+    </section>
   );
 }

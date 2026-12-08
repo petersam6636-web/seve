@@ -44,6 +44,8 @@ interface LeftPanelProps {
   onOpenSettings?: () => void;
 
   onOpenUpdate?: () => void;
+
+  onOverlayVisibilityChange?: (open: boolean) => void;
 }
 
 type ChatFilter = "all" | "members" | "groups";
@@ -140,6 +142,7 @@ export default function LeftPanel({
   onNewGroup,
   onOpenSettings,
   onOpenUpdate,
+  onOverlayVisibilityChange,
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -152,6 +155,14 @@ export default function LeftPanel({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === "dark";
+
+  useEffect(() => {
+    onOverlayVisibilityChange?.(Boolean(profileChat || expandedPhoto));
+  }, [expandedPhoto, onOverlayVisibilityChange, profileChat]);
+
+  useEffect(() => {
+    return () => onOverlayVisibilityChange?.(false);
+  }, [onOverlayVisibilityChange]);
 
   useEffect(() => {
     if (!menuOpen) return;

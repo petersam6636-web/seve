@@ -127,6 +127,8 @@ interface RightPanelProps {
   isSigningOut: boolean;
 
   signOutError: string | null;
+
+  onOverlayVisibilityChange?: (open: boolean) => void;
 }
 
 type PreferenceKey = keyof ChatPreferences;
@@ -444,6 +446,7 @@ export default function RightPanel({
   onSignOut,
   isSigningOut,
   signOutError,
+  onOverlayVisibilityChange,
 }: RightPanelProps) {
   const isDark = theme === "dark";
 
@@ -469,6 +472,7 @@ export default function RightPanel({
   } | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
+  const [isStatusOverlayOpen, setIsStatusOverlayOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
     null
   );
@@ -517,6 +521,24 @@ export default function RightPanel({
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+
+  useEffect(() => {
+    const settingsOverlayOpen =
+      view === "settings" &&
+      (isProfileEditorOpen || Boolean(profileCropSource) || Boolean(expandedPhoto));
+    onOverlayVisibilityChange?.(settingsOverlayOpen || isStatusOverlayOpen);
+  }, [
+    expandedPhoto,
+    isProfileEditorOpen,
+    isStatusOverlayOpen,
+    onOverlayVisibilityChange,
+    profileCropSource,
+    view,
+  ]);
+
+  useEffect(() => {
+    return () => onOverlayVisibilityChange?.(false);
+  }, [onOverlayVisibilityChange]);
   const longPressTimer = useRef<number | null>(null);
   const messageMenuTimer = useRef<number | null>(null);
   const messageActionMenuRef = useRef<HTMLDivElement>(null);
@@ -1124,6 +1146,7 @@ export default function RightPanel({
           currentUserAvatar={currentUser.avatarUrl}
           isDark={isDark}
           onBack={onBack}
+          onOverlayVisibilityChange={setIsStatusOverlayOpen}
         />
       </section>
     );

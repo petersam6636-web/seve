@@ -337,6 +337,9 @@ export default function HomePage({
   const [activeView, setActiveView] =
     useState<ChatView>(initialView);
 
+  const [leftPanelOverlayOpen, setLeftPanelOverlayOpen] = useState(false);
+  const [rightPanelOverlayOpen, setRightPanelOverlayOpen] = useState(false);
+
   const [theme, setTheme] = useState<ChatTheme>(initialTheme);
 
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -1431,6 +1434,7 @@ export default function HomePage({
             onNewGroup={() => setActiveView("create-group")}
             onOpenSettings={handleOpenSettings}
             onOpenUpdate={handleOpenUpdate}
+            onOverlayVisibilityChange={setLeftPanelOverlayOpen}
           />
         </aside>
 
@@ -1491,10 +1495,13 @@ export default function HomePage({
             onSignOut={handleSignOut}
             isSigningOut={isSigningOut}
             signOutError={signOutError}
+            onOverlayVisibilityChange={setRightPanelOverlayOpen}
           />
         </section>
       </div>
-      {shouldShowBottomNavigation && (
+      {shouldShowBottomNavigation &&
+        !leftPanelOverlayOpen &&
+        !rightPanelOverlayOpen && (
         <BottomNavigation
           activeTab={
             activeView === "settings"

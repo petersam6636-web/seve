@@ -49,28 +49,28 @@ const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60;
 
 const BACKGROUNDS = [
   {
-    name: "Ocean",
-    value: "linear-gradient(135deg, #0F172A 0%, #075985 55%, #2563EB 100%)",
+    name: "Violet",
+    value: "linear-gradient(135deg, #312E81 0%, #7C3AED 55%, #C084FC 100%)",
   },
   {
-    name: "Midnight",
-    value: "linear-gradient(135deg, #020617 0%, #172554 55%, #312E81 100%)",
+    name: "Orchid",
+    value: "linear-gradient(135deg, #581C87 0%, #9333EA 55%, #E879F9 100%)",
   },
   {
-    name: "Blue",
-    value: "linear-gradient(135deg, #1D4ED8 0%, #2563EB 50%, #38BDF8 100%)",
+    name: "Plum",
+    value: "linear-gradient(135deg, #3B0764 0%, #7E22CE 55%, #C084FC 100%)",
   },
   {
-    name: "Sky",
-    value: "linear-gradient(135deg, #0C4A6E 0%, #0284C7 55%, #38BDF8 100%)",
+    name: "Dusk",
+    value: "linear-gradient(135deg, #1E1B4B 0%, #6D28D9 55%, #F472B6 100%)",
   },
   {
-    name: "Purple",
-    value: "linear-gradient(135deg, #312E81 0%, #4F46E5 50%, #7C3AED 100%)",
+    name: "Rose",
+    value: "linear-gradient(135deg, #701A75 0%, #A21CAF 50%, #F0ABFC 100%)",
   },
   {
-    name: "Dark",
-    value: "linear-gradient(135deg, #020617 0%, #0F172A 100%)",
+    name: "Grape",
+    value: "linear-gradient(135deg, #2E1065 0%, #6B21A8 60%, #A855F7 100%)",
   },
 ];
 
@@ -80,6 +80,7 @@ type StatusPageProps = {
   currentUserAvatar?: string | null;
   isDark: boolean;
   onBack?: () => void;
+  onOverlayVisibilityChange?: (open: boolean) => void;
 };
 
 type RawProfile = {
@@ -106,6 +107,21 @@ type ViewerSlide = {
   music: StatusAttachment | null;
   style: StatusAttachment | null;
 };
+
+function getStatusErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string" &&
+    error.message
+  ) {
+    return error.message;
+  }
+  if (typeof error === "string" && error.trim()) return error;
+  return fallback;
+}
 
 function getProfileAvatar(profile: RawProfile) {
   return (
@@ -231,6 +247,7 @@ export default function StatusPage({
   currentUserAvatar = null,
   isDark,
   onBack,
+  onOverlayVisibilityChange,
 }: StatusPageProps) {
   // -------------------------------------------------------
   // STATUS DATA
@@ -252,6 +269,9 @@ export default function StatusPage({
   // -------------------------------------------------------
 
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerStep, setComposerStep] = useState<"content" | "expiry">(
+    "content"
+  );
 
   const [mediaFiles, setMediaFiles] = useState<File[]>([]);
   const [musicFile, setMusicFile] = useState<File | null>(null);
@@ -281,6 +301,15 @@ export default function StatusPage({
   const [viewerIndex, setViewerIndex] = useState(0);
 
   const [viewerProgress, setViewerProgress] = useState(0);
+
+  useEffect(() => {
+    onOverlayVisibilityChange?.(composerOpen || Boolean(viewerUserId));
+  }, [composerOpen, onOverlayVisibilityChange, viewerUserId]);
+
+  useEffect(
+    () => () => onOverlayVisibilityChange?.(false),
+    [onOverlayVisibilityChange]
+  );
 
   // -------------------------------------------------------
   // LOAD MEMBERS AND THEIR ACTIVE STATUSES
@@ -480,12 +509,7 @@ export default function StatusPage({
       setGroups(nextGroups);
     } catch (err) {
       console.error("Status loading error:", err);
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load statuses."
-      );
+      setError(getStatusErrorMessage(err, "Unable to load statuses."));
     } finally {
       setLoading(false);
     }
@@ -609,10 +633,15 @@ export default function StatusPage({
       );
     }
 
+    const availableSlots = MAX_MEDIA_FILES - mediaFiles.length;
+    if (validFiles.length > availableSlots) {
+      setNotice(`You can add up to ${MAX_MEDIA_FILES} media files.`);
+    }
+
     setMediaFiles((previous) => [
       ...previous,
-      ...validFiles,
-    ].slice(0, MAX_MEDIA_FILES));
+      ...validFiles.slice(0, availableSlots),
+    ]);
 
     event.target.value = "";
   };
@@ -630,6 +659,7 @@ export default function StatusPage({
 
     if (file && !file.type.startsWith("audio/")) {
       setNotice("Please select an audio file.");
+      event.target.value = "";
       return;
     }
 
@@ -647,6 +677,7 @@ export default function StatusPage({
     setContent("");
     setExpiryMinutes(DEFAULT_EXPIRY);
     setSelectedBackground(BACKGROUNDS[0].value);
+    setComposerStep("content");
     setComposerOpen(false);
 
     if (mediaInputRef.current) {
@@ -823,9 +854,7 @@ export default function StatusPage({
       }
 
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to create your status."
+        getStatusErrorMessage(err, "Unable to create your status.")
       );
     } finally {
       setUploading(false);
@@ -951,9 +980,9 @@ export default function StatusPage({
 
   return (
     <div
-      className={`relative min-h-full w-full pb-28 md:pb-8 ${
+      className={`mobile-hide-scrollbars relative min-h-full w-full pb-28 md:pb-8 ${
         isDark
-          ? "bg-[#070B13] text-white"
+          ? "bg-[#090714] text-[#F5F3FF]"
           : "bg-[#F8F7FC] text-[#191329]"
       }`}
     >
@@ -967,6 +996,7 @@ export default function StatusPage({
         onAddStatus={() => {
           setError(null);
           setNotice(null);
+          setComposerStep("content");
           setComposerOpen(true);
         }}
         onOpenStatus={openStatus}
@@ -992,11 +1022,17 @@ export default function StatusPage({
 
       {/* Success notification */}
       {notice && (
-        <div className="fixed bottom-5 left-4 right-4 z-[120] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-blue-400/20 bg-[#101D31] p-4 shadow-2xl">
+        <div className={`fixed bottom-5 left-4 right-4 z-[120] mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border p-4 shadow-2xl ${
+          isDark
+            ? "border-[#A78BFA]/20 bg-[#201A35]"
+            : "border-[#E8E2F0] bg-white"
+        }`}>
           <div className="flex items-center gap-2">
-            <Check size={17} className="text-blue-400" />
+            <Check size={17} className="text-[#7C3AED] dark:text-[#A78BFA]" />
 
-            <p className="text-sm text-blue-100">
+            <p className={`text-sm ${
+              isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+            }`}>
               {notice}
             </p>
           </div>
@@ -1004,7 +1040,11 @@ export default function StatusPage({
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-slate-400 hover:text-white"
+            className={`${
+              isDark
+                ? "text-[#AAA3BB] hover:text-white"
+                : "text-[#706B80] hover:text-[#191329]"
+            }`}
           >
             <X size={17} />
           </button>
@@ -1016,22 +1056,43 @@ export default function StatusPage({
       =================================================== */}
 
       {composerOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-md sm:p-6">
-          <div className="my-auto w-full max-w-2xl overflow-hidden rounded-[30px] border border-white/[0.10] bg-[#0B1220] shadow-[0_30px_100px_rgba(0,0,0,0.65)]">
+        <div
+          className={`fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-3 backdrop-blur-md sm:p-6 ${
+            isDark ? "bg-[#090714]/75" : "bg-[#191329]/35"
+          }`}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-status-title"
+            className={`my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border shadow-2xl sm:max-h-[calc(100dvh-3rem)] ${
+              isDark
+                ? "border-[#302844] bg-[#151225]"
+                : "border-[#E8E2F0] bg-white"
+            }`}
+          >
             {/* Composer header */}
-            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-5 sm:px-7">
+            <div className={`flex shrink-0 items-center justify-between border-b px-5 py-4 sm:px-7 ${
+              isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+            }`}>
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-400">
-                  <Sparkles size={21} />
+                <div className="flex size-11 items-center justify-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                  <Sparkles size={20} />
                 </div>
 
                 <div>
-                  <h2 className="text-lg font-bold text-white">
+                  <h2 id="create-status-title" className={`text-lg font-bold ${
+                    isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                  }`}>
                     Create a status
                   </h2>
 
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Share something worth remembering
+                  <p className={`mt-0.5 text-xs ${
+                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                  }`}>
+                    {composerStep === "content"
+                      ? "Step 1 of 2 · Add your moment"
+                      : "Step 2 of 2 · Choose when it expires"}
                   </p>
                 </div>
               </div>
@@ -1041,7 +1102,11 @@ export default function StatusPage({
                 onClick={resetComposer}
                 disabled={uploading}
                 aria-label="Close status creator"
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
+                className={`flex size-10 items-center justify-center rounded-xl transition disabled:opacity-40 ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.07] hover:text-white"
+                    : "text-[#706B80] hover:bg-[#F1EDFA] hover:text-[#191329]"
+                }`}
               >
                 <X size={20} />
               </button>
@@ -1049,8 +1114,10 @@ export default function StatusPage({
 
             <form
               onSubmit={handleCreateStatus}
-              className="max-h-[calc(100vh-130px)] space-y-6 overflow-y-auto p-5 sm:p-7"
+              className="min-h-0 overflow-y-auto p-5 sm:p-7"
             >
+              {composerStep === "content" ? (
+                <div className="space-y-5">
               {/* Profile */}
               <div className="flex items-center gap-3">
                 <Avatar
@@ -1059,11 +1126,15 @@ export default function StatusPage({
                 />
 
                 <div>
-                  <p className="text-sm font-bold text-white">
+                  <p className={`text-sm font-bold ${
+                    isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                  }`}>
                     {currentUserName}
                   </p>
 
-                  <p className="text-xs text-slate-500">
+                  <p className={`text-xs ${
+                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                  }`}>
                     Sharing a new status
                   </p>
                 </div>
@@ -1071,7 +1142,9 @@ export default function StatusPage({
 
               {/* Text content */}
               <div>
-                <label className="mb-2 block text-xs font-bold uppercase tracking-[0.15em] text-slate-400">
+                <label className={`mb-2 block text-xs font-bold uppercase tracking-[0.15em] ${
+                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                }`}>
                   Write something
                 </label>
 
@@ -1081,12 +1154,18 @@ export default function StatusPage({
                     setContent(event.target.value)
                   }
                   maxLength={3000}
-                  rows={4}
+                  rows={3}
                   placeholder="What's happening?"
-                  className="w-full resize-y rounded-2xl border border-white/[0.08] bg-[#070B13] p-4 text-sm leading-7 text-white outline-none transition placeholder:text-slate-600 focus:border-blue-400/50 focus:ring-2 focus:ring-blue-500/10"
+                  className={`w-full resize-y rounded-2xl border p-4 text-sm leading-7 outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                    isDark
+                      ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#706B80]"
+                      : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#AAA3BB]"
+                  }`}
                 />
 
-                <p className="mt-2 text-right text-[10px] text-slate-600">
+                <p className={`mt-2 text-right text-[10px] ${
+                  isDark ? "text-[#706B80]" : "text-[#AAA3BB]"
+                }`}>
                   {content.length}/3000
                 </p>
               </div>
@@ -1094,12 +1173,16 @@ export default function StatusPage({
               {/* Text backgrounds */}
               <div>
                 <div className="mb-3 flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-[0.15em] text-slate-400">
+                  <label className={`text-xs font-bold uppercase tracking-[0.15em] ${
+                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                  }`}>
                     Background style
                   </label>
 
-                  <span className="text-[10px] text-slate-600">
-                    For text presentation
+                  <span className={`text-[10px] ${
+                    isDark ? "text-[#706B80]" : "text-[#AAA3BB]"
+                  }`}>
+                    For text-only updates
                   </span>
                 </div>
 
@@ -1118,8 +1201,10 @@ export default function StatusPage({
                         }
                         className={`relative h-14 overflow-hidden rounded-xl border-2 transition hover:scale-[1.03] ${
                           selected
-                            ? "border-white shadow-lg shadow-blue-500/20"
-                            : "border-white/10"
+                            ? "border-[#A78BFA] shadow-lg shadow-purple-500/20"
+                            : isDark
+                              ? "border-white/10"
+                              : "border-[#E8E2F0]"
                         }`}
                         style={{
                           background: background.value,
@@ -1142,11 +1227,15 @@ export default function StatusPage({
               {/* Media upload */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-[0.15em] text-slate-400">
+                  <label className={`text-xs font-bold uppercase tracking-[0.15em] ${
+                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                  }`}>
                     Photos and videos
                   </label>
 
-                  <span className="text-[10px] text-slate-500">
+                  <span className={`text-[10px] ${
+                    isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                  }`}>
                     {mediaFiles.length}/{MAX_MEDIA_FILES} selected
                   </span>
                 </div>
@@ -1169,10 +1258,10 @@ export default function StatusPage({
                   onClick={() =>
                     mediaInputRef.current?.click()
                   }
-                  className="flex min-h-[110px] w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-blue-400/25 bg-blue-500/[0.035] text-blue-300 transition hover:border-blue-400/50 hover:bg-blue-500/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex min-h-[96px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#A78BFA]/50 bg-[#F1EDFA]/60 text-[#6D28D9] transition hover:border-[#7C3AED] hover:bg-[#F1EDFA] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#201A35]/70 dark:text-[#C4B5FD]"
                 >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-500/15">
-                    <ImagePlus size={22} />
+                  <div className="flex size-10 items-center justify-center rounded-2xl bg-[#7C3AED]/10">
+                    <ImagePlus size={20} />
                   </div>
 
                   <div className="text-center">
@@ -1180,7 +1269,9 @@ export default function StatusPage({
                       Add photos or videos
                     </p>
 
-                    <p className="mt-1 text-[10px] text-slate-500">
+                    <p className={`mt-1 text-[10px] ${
+                      isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                    }`}>
                       Select up to {MAX_MEDIA_FILES} files
                     </p>
                   </div>
@@ -1192,7 +1283,11 @@ export default function StatusPage({
                     {mediaFiles.map((file, index) => (
                       <div
                         key={`${file.name}-${index}`}
-                        className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#070B13]"
+                        className={`group relative overflow-hidden rounded-2xl border ${
+                          isDark
+                            ? "border-[#302844] bg-[#090714]"
+                            : "border-[#E8E2F0] bg-[#F8F7FC]"
+                        }`}
                       >
                         <div className="aspect-square">
                           {file.type.startsWith("video/") ? (
@@ -1215,12 +1310,14 @@ export default function StatusPage({
 
                         <div className="flex items-center gap-1.5 p-2">
                           {file.type.startsWith("video/") ? (
-                            <Video size={12} className="text-blue-400" />
+                            <Video size={12} className="text-[#7C3AED]" />
                           ) : (
-                            <ImagePlus size={12} className="text-blue-400" />
+                            <ImagePlus size={12} className="text-[#7C3AED]" />
                           )}
 
-                          <span className="min-w-0 flex-1 truncate text-[10px] text-slate-400">
+                          <span className={`min-w-0 flex-1 truncate text-[10px] ${
+                            isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                          }`}>
                             {file.name}
                           </span>
                         </div>
@@ -1239,18 +1336,15 @@ export default function StatusPage({
                 )}
               </div>
 
-              {/* Music upload */}
-              <div>
-                <div className="mb-3 flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-[0.15em] text-slate-400">
-                    Background music
-                  </label>
-
-                  <span className="text-[10px] text-slate-600">
-                    Optional
-                  </span>
-                </div>
-
+              <details className={`rounded-2xl border ${
+                isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+              }`}>
+                <summary className={`cursor-pointer px-4 py-3 text-sm font-semibold ${
+                  isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                }`}>
+                  Background music <span className="ml-1 text-xs font-normal text-[#706B80]">Optional</span>
+                </summary>
+                <div className="space-y-3 px-4 pb-4">
                 <input
                   ref={musicInputRef}
                   type="file"
@@ -1259,20 +1353,28 @@ export default function StatusPage({
                   onChange={handleMusicSelection}
                 />
 
-                <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#070B13] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  isDark
+                    ? "border-[#302844] bg-[#090714]"
+                    : "border-[#E8E2F0] bg-[#F8F7FC]"
+                }`}>
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
                       <Music2 size={19} />
                     </div>
 
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-white">
+                      <p className={`truncate text-sm font-semibold ${
+                        isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                      }`}>
                         {musicFile
                           ? musicFile.name
                           : "Add background music"}
                       </p>
 
-                      <p className="mt-1 text-[10px] text-slate-500">
+                      <p className={`mt-1 text-[10px] ${
+                        isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                      }`}>
                         Upload an audio file from your device
                       </p>
                     </div>
@@ -1295,56 +1397,90 @@ export default function StatusPage({
                         musicInputRef.current?.click()
                       }
                       disabled={uploading}
-                      className="rounded-xl border border-blue-400/20 bg-blue-500/10 px-4 py-2.5 text-xs font-bold text-blue-300 transition hover:bg-blue-500/20 disabled:opacity-40"
+                      className="rounded-xl border border-[#A78BFA]/40 bg-[#F1EDFA] px-4 py-2.5 text-xs font-bold text-[#6D28D9] transition hover:bg-[#E9DDFB] disabled:opacity-40 dark:bg-[#201A35] dark:text-[#C4B5FD] dark:hover:bg-[#302844]"
                     >
                       {musicFile ? "Change" : "Choose music"}
                     </button>
                   </div>
                 </div>
-              </div>
+                </div>
+              </details>
 
-              {/* Expiration picker */}
-              <div className="space-y-3">
-                <ExpireSelector
-                  valueMinutes={expiryMinutes}
-                  onChange={setExpiryMinutes}
-                  disabled={uploading}
-                  isDark={isDark}
-                />
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!content.trim() && mediaFiles.length === 0) {
+                        setError("Add text or at least one photo or video first.");
+                        return;
+                      }
+                      setError(null);
+                      setComposerStep("expiry");
+                    }}
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-5 text-sm font-semibold text-white transition hover:bg-[#6D28D9]"
+                  >
+                    Continue to expiry
+                    <ArrowRight size={17} />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <ExpireSelector
+                    valueMinutes={expiryMinutes}
+                    onChange={setExpiryMinutes}
+                    disabled={uploading}
+                    isDark={isDark}
+                  />
 
-              {/* Create button */}
-              <button
-                type="submit"
-                disabled={
-                  uploading ||
-                  (!content.trim() && mediaFiles.length === 0)
-                }
-                className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-blue-500 px-5 text-sm font-bold text-white shadow-xl shadow-blue-500/15 transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blue-500"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2
-                      size={19}
-                      className="animate-spin"
-                    />
+                  <div className={`rounded-2xl border p-4 ${
+                    isDark
+                      ? "border-[#302844] bg-[#090714]"
+                      : "border-[#E8E2F0] bg-[#F8F7FC]"
+                  }`}>
+                    <p className={`text-xs font-semibold ${
+                      isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                    }`}>
+                      Your status
+                    </p>
+                    <p className={`mt-1 line-clamp-2 text-sm ${
+                      isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                    }`}>
+                      {content.trim() || `${mediaFiles.length} photo${mediaFiles.length === 1 ? "" : "s"} or video${mediaFiles.length === 1 ? "" : "s"}`}
+                    </p>
+                  </div>
 
-                    Uploading your status...
-                  </>
-                ) : (
-                  <>
-                    <Send size={17} />
-
-                    Share status
-                  </>
-                )}
-              </button>
-
-              <p className="text-center text-[10px] leading-5 text-slate-600">
-                Your status will remain available until its
-                selected expiration time. Adding another status
-                will not extend this one.
-              </p>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => setComposerStep("content")}
+                      className={`min-h-12 flex-1 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-50 ${
+                        isDark
+                          ? "border-[#302844] text-[#AAA3BB] hover:bg-white/[0.05]"
+                          : "border-[#E8E2F0] text-[#706B80] hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={uploading}
+                      className="flex min-h-12 flex-[2] items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {uploading ? (
+                        <>
+                          <Loader2 size={18} className="animate-spin" />
+                          Sharing...
+                        </>
+                      ) : (
+                        <>
+                          <Send size={17} />
+                          Share status
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </div>
         </div>
