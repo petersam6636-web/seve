@@ -949,23 +949,29 @@ export async function forwardMessages(
     throw new Error(formatSupabaseError(error));
   }
 
+  if (!isRecord(data)) {
+    throw new Error("The forward messages RPC returned invalid response data.");
+  }
+
+  const success = data.success;
+  const recipientsProcessed = data.recipients_processed;
+  const messagesForwarded = data.messages_forwarded;
   if (
-    !isRecord(data) ||
-    typeof data.success !== "boolean" ||
-    typeof data.recipients_processed !== "number" ||
-    !Number.isInteger(data.recipients_processed) ||
-    data.recipients_processed < 0 ||
-    typeof data.messages_forwarded !== "number" ||
-    !Number.isInteger(data.messages_forwarded) ||
-    data.messages_forwarded < 0
+    typeof success !== "boolean" ||
+    typeof recipientsProcessed !== "number" ||
+    !Number.isInteger(recipientsProcessed) ||
+    recipientsProcessed < 0 ||
+    typeof messagesForwarded !== "number" ||
+    !Number.isInteger(messagesForwarded) ||
+    messagesForwarded < 0
   ) {
     throw new Error("The forward messages RPC returned invalid response data.");
   }
 
   return {
-    success: data.success,
-    recipients_processed: data.recipients_processed,
-    messages_forwarded: data.messages_forwarded,
+    success,
+    recipients_processed: recipientsProcessed,
+    messages_forwarded: messagesForwarded,
   };
 }
 
