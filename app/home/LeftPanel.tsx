@@ -952,8 +952,8 @@ export default function LeftPanel({
                           className={`shrink-0 text-[10px] ${
                             unread > 0
                               ? isDark
-                                ? "font-semibold text-[#A78BFA]"
-                                : "font-semibold text-[#7C3AED]"
+                                ? "font-semibold text-emerald-300"
+                                : "font-semibold text-emerald-700"
                               : isDark
                                 ? "text-emerald-100/40"
                                 : "text-slate-400"
@@ -966,9 +966,13 @@ export default function LeftPanel({
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <p
                           className={`truncate text-xs ${
-                            isDark
-                              ? "text-emerald-100/50"
-                              : "text-slate-500"
+                            unread > 0
+                              ? isDark
+                                ? "font-semibold text-[#F5F3FF]"
+                                : "font-semibold text-[#191329]"
+                              : isDark
+                                ? "text-emerald-100/50"
+                                : "text-slate-500"
                           }`}
                         >
                           {chat.preview ||
@@ -985,8 +989,8 @@ export default function LeftPanel({
                             title={`${unread} unread messages`}
                             className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
                               isDark
-                                ? "bg-[#A78BFA] text-[#090714] shadow-sm shadow-[#A78BFA]/25"
-                                : "bg-[#7C3AED] text-white shadow-sm shadow-[#7C3AED]/25"
+                                ? "bg-emerald-400 text-[#090714] shadow-sm shadow-emerald-400/25"
+                                : "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
                             }`}
                           >
                             {unread > 99 ? "99+" : unread}

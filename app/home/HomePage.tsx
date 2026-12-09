@@ -45,6 +45,7 @@ import {
   blockMemebers,
   deleteGroups,
   permanentlyDeleteMembers,
+  restoreMembers,
 } from "@/lib/member-management";
 import type {
   ConversationGroup,
@@ -90,7 +91,8 @@ interface MemberCollections {
 
 type MemberCollectionAction =
   | { type: "block"; memberIds: string[] }
-  | { type: "delete"; memberIds: string[] };
+  | { type: "delete"; memberIds: string[] }
+  | { type: "restore"; memberIds: string[] };
 
 function updateMemberCollections(
   current: MemberCollections,
@@ -101,6 +103,21 @@ function updateMemberCollections(
   if (action.type === "delete") {
     return {
       ...current,
+      blockedMembers: current.blockedMembers.filter(
+        (member) => !memberIds.has(member.user_id)
+      ),
+    };
+  }
+
+  if (action.type === "restore") {
+    const restoredMembers = current.blockedMembers
+      .filter((member) => memberIds.has(member.user_id))
+      .map((member) => ({ ...member, block: false, deleted: false }));
+    return {
+      members: [
+        ...current.members.filter((member) => !memberIds.has(member.user_id)),
+        ...restoredMembers,
+      ],
       blockedMembers: current.blockedMembers.filter(
         (member) => !memberIds.has(member.user_id)
       ),
@@ -1635,6 +1652,43 @@ export default function HomePage({
     });
   };
 
+  const handleRestoreMembers = async (memberIds: string[]) => {
+    const ids = [...new Set(memberIds)];
+    if (
+      ids.length === 0 ||
+      ids.some((id) => !blockedMembers.some((member) => member.user_id === id))
+    ) {
+      throw new Error("Choose one or more blocked members to restore.");
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        updateOptimisticMemberCollections({ type: "restore", memberIds: ids });
+        try {
+          await restoreMembers({
+            userId: authenticatedUserId,
+            memberIds: ids,
+          });
+          const restoredMembers = blockedMembers
+            .filter((member) => ids.includes(member.user_id))
+            .map((member) => ({ ...member, block: false, deleted: false }));
+          setBlockedMembers((current) =>
+            current.filter((member) => !ids.includes(member.user_id))
+          );
+          setMembers((current) => [
+            ...current.filter((member) => !ids.includes(member.user_id)),
+            ...restoredMembers,
+          ]);
+          await refreshMemberData();
+          resolve();
+        } catch (error) {
+          await refreshMemberData();
+          reject(error);
+        }
+      });
+    });
+  };
+
   const handleManageGroups = async (
     groupIds: string[],
     action: "block" | "delete"
@@ -2014,6 +2068,7 @@ export default function HomePage({
             onSelectMemberChat={handleSelectChat}
             onSelectGroupChat={handleSelectChat}
             onPermanentlyDeleteMembers={handlePermanentlyDeleteMembers}
+            onRestoreMembers={handleRestoreMembers}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
             onForwardMessages={handleForwardMessages}

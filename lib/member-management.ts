@@ -101,6 +101,53 @@ export async function permanentlyDeleteMembers({
   }
 }
 
+export async function restoreMembers({
+  userId,
+  memberIds,
+}: BlockMemebersParams): Promise<void> {
+  const ids = getMemberIds(userId, memberIds);
+  if (ids.length === 0) return;
+
+  await assertAuthenticatedUser(userId);
+
+  const { data: restoredLinks, error: linksError } = await supabase
+    .from(TABLES.LINKS)
+    .update({ block: false, deleted: false })
+    .eq("user_id", userId)
+    .in("link_user_id", ids)
+    .select("link_user_id");
+
+  if (linksError) {
+    console.error("Could not restore member links:", linksError);
+    throw new Error(linksError.message);
+  }
+
+  const restoredLinkIds = new Set(
+    (restoredLinks ?? []).map(({ link_user_id }) => link_user_id.toLowerCase())
+  );
+  if (ids.some((id) => !restoredLinkIds.has(id))) {
+    throw new Error("Some selected member links could not be restored.");
+  }
+
+  const { data: restoredProfiles, error: profilesError } = await supabase
+    .from(TABLES.PROFILES)
+    .update({ block: false, deleted: false })
+    .in("user_id", ids)
+    .select("user_id");
+
+  if (profilesError) {
+    console.error("Could not restore member profiles:", profilesError);
+    throw new Error(profilesError.message);
+  }
+
+  const restoredProfileIds = new Set(
+    (restoredProfiles ?? []).map(({ user_id }) => user_id.toLowerCase())
+  );
+  if (ids.some((id) => !restoredProfileIds.has(id))) {
+    throw new Error("Some selected member profiles could not be restored.");
+  }
+}
+
 async function updateGroupMembershipStatus(
   { userId, groupIds }: ManageGroupsParams,
   status: "block" | "delete"

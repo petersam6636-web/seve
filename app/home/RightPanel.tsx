@@ -35,6 +35,7 @@ import {
   X,
   UserPlus,
   ZoomIn,
+  RotateCcw,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
@@ -104,6 +105,8 @@ interface RightPanelProps {
   onSelectGroupChat?: (groupId: string) => void;
 
   onPermanentlyDeleteMembers?: (memberIds: string[]) => Promise<void>;
+
+  onRestoreMembers?: (memberIds: string[]) => Promise<void>;
 
   onSendMessage?: (
     recipientUserId: string,
@@ -504,6 +507,7 @@ export default function RightPanel({
   onSelectMemberChat,
   onSelectGroupChat,
   onPermanentlyDeleteMembers,
+  onRestoreMembers,
   onSendMessage,
   onDeleteMessage,
   onForwardMessages,
@@ -587,6 +591,8 @@ export default function RightPanel({
   const [pendingPermanentMemberDeleteIds, setPendingPermanentMemberDeleteIds] =
     useState<string[]>([]);
   const [isDeletingBlockedMembers, setIsDeletingBlockedMembers] =
+    useState(false);
+  const [isRestoringBlockedMember, setIsRestoringBlockedMember] =
     useState(false);
   const [blockedMembersError, setBlockedMembersError] = useState<string | null>(
     null
@@ -1093,6 +1099,25 @@ export default function RightPanel({
       );
     } finally {
       setIsDeletingBlockedMembers(false);
+    }
+  };
+
+  const restoreBlockedMember = async (memberId: string) => {
+    if (!onRestoreMembers || isRestoringBlockedMember) return;
+
+    setIsRestoringBlockedMember(true);
+    setBlockedMembersError(null);
+    try {
+      await onRestoreMembers([memberId]);
+    } catch (error) {
+      console.error("Could not restore the blocked member:", error);
+      setBlockedMembersError(
+        error instanceof Error
+          ? error.message
+          : "The member could not be restored."
+      );
+    } finally {
+      setIsRestoringBlockedMember(false);
     }
   };
 
@@ -2238,6 +2263,20 @@ export default function RightPanel({
                         </div>
                         <button
                           type="button"
+                          disabled={!onRestoreMembers || isRestoringBlockedMember}
+                          onClick={() => void restoreBlockedMember(member.user_id)}
+                          aria-label={`Restore ${name}`}
+                          title="Restore member"
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isDark
+                              ? "text-emerald-300 hover:bg-emerald-400/10"
+                              : "text-emerald-700 hover:bg-emerald-50"
+                          }`}
+                        >
+                          <RotateCcw size={17} />
+                        </button>
+                        <button
+                          type="button"
                           disabled={!onSelectMemberChat}
                           onClick={() =>
                             onSelectMemberChat?.(member.user_id)
@@ -2424,7 +2463,7 @@ export default function RightPanel({
         </div>
         {pendingPermanentMemberDeleteIds.length > 0 && (
           <div
-            className="fixed inset-0 z-[140] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
             onClick={(event) => {
               if (
                 event.target === event.currentTarget &&
