@@ -263,7 +263,7 @@ export default function AdminDashboard({
   return (
     <main
       data-theme={theme}
-      className={`min-h-[100dvh] pb-24 transition-colors ${
+      className={`min-h-[100dvh] transition-colors ${
         isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
       }`}
     >
@@ -323,7 +323,13 @@ export default function AdminDashboard({
         </div>
       </header>
 
-      <div className="w-full space-y-8 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+      <div
+        className={
+          activeTab === "update"
+            ? "w-full"
+            : "w-full space-y-8 px-4 py-6 pb-24 sm:px-6 sm:py-9 lg:px-8"
+        }
+      >
         {dashboardError && activeTab !== "home" && (
           <div
             role="alert"
@@ -394,21 +400,21 @@ export default function AdminDashboard({
                 </button>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:auto-rows-fr">
+              <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {isLoading
                   ? Array.from({ length: 6 }, (_, index) => (
                       <div
                         key={index}
                         aria-hidden="true"
-                        className={`h-36 animate-pulse rounded-2xl border ${panelClass}`}
+                        className={`min-h-44 animate-pulse rounded-2xl border ${panelClass}`}
                       />
                     ))
                   : stats.map(({ label, value, percentage, detail, Icon, color }) => (
                       <article
                         key={label}
-                      className={`rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass} ${label === "Registered users" ? "sm:col-span-2 xl:row-span-2" : label === "Online now" ? "xl:col-span-2" : ""}`}
+                      className={`min-h-44 rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass}`}
                       >
-                      <div className="flex h-full items-center justify-between gap-4">
+                      <div className="flex h-full items-start justify-between gap-4">
                           <div>
                             <p className={`text-sm font-medium ${mutedText}`}>
                               {label}
@@ -459,9 +465,9 @@ export default function AdminDashboard({
         )}
 
         {activeTab === "update" && (
-          <section className={`flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-2xl border ${panelClass}`}>
-            <header className={`flex items-center gap-3 border-b px-5 py-4 sm:px-7 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+          <section className={`flex h-[calc(100dvh-4rem)] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#151225]" : "bg-white"}`}>
+            <header className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
                 <UsersRound size={20} />
               </span>
               <div className="min-w-0 flex-1">
@@ -474,14 +480,20 @@ export default function AdminDashboard({
               </span>
             </header>
 
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-7">
+            <div className={`chat-messages-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 ${isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"}`}>
+              <div className="mx-auto flex max-w-4xl flex-col gap-4">
+              <div className="mb-3 self-center">
+                <span className={`rounded-full px-4 py-2 text-[11px] ${isDark ? "bg-[#151225] text-emerald-100/50" : "bg-white text-slate-400 shadow-sm"}`}>
+                  Community announcements
+                </span>
+              </div>
               {announcementError && (
-                <p role="alert" className="mx-auto max-w-2xl rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200">
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200">
                   {announcementError}
                 </p>
               )}
               {announcementNotice && (
-                <p role="status" className="mx-auto max-w-2xl rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-200">
                   {announcementNotice}
                 </p>
               )}
@@ -497,31 +509,38 @@ export default function AdminDashboard({
                     ({ id }) => id === announcement.id
                   );
                   return (
-                    <article key={announcement.id} className="ml-auto max-w-2xl rounded-2xl rounded-br-sm bg-[#7C3AED] px-4 py-3 text-white shadow-sm sm:px-5">
+                    <article key={announcement.id} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-emerald-600 px-4 py-3 text-white shadow-sm sm:max-w-[75%]">
                       <p className="whitespace-pre-wrap break-words text-sm leading-6">
                         {announcement.content || "Attachment announcement"}
                       </p>
-                      <div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-white/75">
+                      <div className="mt-2 flex items-center justify-end gap-1.5 text-emerald-100/80">
+                        <span className="text-[10px]">
                         <time dateTime={announcement.created_at}>
-                          {formatAnnouncementDate(announcement.created_at)}
+                          {pending ? "Sending…" : formatAnnouncementDate(announcement.created_at)}
                         </time>
-                        {pending ? <span>Sending…</span> : <CheckCheck size={14} />}
+                        </span>
+                        {!pending && <CheckCheck size={14} />}
                       </div>
+                    </div>
                     </article>
                   );
                 })}
               {!snapshot?.recentAnnouncements.length && !optimisticAnnouncements.length && (
-                <div className={`grid min-h-48 place-items-center text-center ${mutedText}`}>
+                <div className={`flex flex-col items-center py-16 text-center ${mutedText}`}>
                   <div>
-                    <BellRing className="mx-auto mb-3 opacity-60" size={24} />
+                    <span className={`mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl ${isDark ? "bg-[#151225] text-emerald-300" : "bg-emerald-50 text-emerald-600"}`}>
+                      <BellRing size={24} />
+                    </span>
                     <p className="text-sm font-medium">No announcements yet</p>
-                    <p className="mt-1 text-xs">Your messages to the community will appear here.</p>
+                    <p className="mt-1 text-xs">Messages will appear here after you send one.</p>
                   </div>
                 </div>
               )}
+              </div>
             </div>
 
-            <div className={`border-t p-4 sm:px-7 sm:py-5 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+            <div className={`shrink-0 px-3 py-3 sm:px-4 ${isDark ? "bg-[#151225]" : "bg-white"}`}>
               <ChatInput
                 theme={theme}
                 placeholder="Write a message to all members…"
