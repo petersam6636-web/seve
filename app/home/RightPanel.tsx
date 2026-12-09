@@ -641,7 +641,9 @@ export default function RightPanel({
       view === "settings" &&
       (isProfileEditorOpen ||
         Boolean(profileCropSource) ||
-        Boolean(expandedPhoto));
+        Boolean(expandedPhoto) ||
+        Boolean(pendingBlockedRestore) ||
+        pendingPermanentMemberDeleteIds.length > 0);
     onOverlayVisibilityChange?.(
       settingsOverlayOpen || isStatusOverlayOpen || isForwardDialogOpen
     );
@@ -651,6 +653,8 @@ export default function RightPanel({
     isStatusOverlayOpen,
     isForwardDialogOpen,
     onOverlayVisibilityChange,
+    pendingBlockedRestore,
+    pendingPermanentMemberDeleteIds,
     profileCropSource,
     view,
   ]);

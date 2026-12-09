@@ -186,11 +186,15 @@ export default function LeftPanel({
     onOverlayVisibilityChange?.(
       Boolean(
         profileChat ||
-          expandedPhoto
+          expandedPhoto ||
+          isBlockConfirmationOpen ||
+          isGroupDeleteConfirmationOpen
       )
     );
   }, [
     expandedPhoto,
+    isBlockConfirmationOpen,
+    isGroupDeleteConfirmationOpen,
     onOverlayVisibilityChange,
     profileChat,
   ]);
