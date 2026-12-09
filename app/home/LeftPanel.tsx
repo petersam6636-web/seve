@@ -982,8 +982,8 @@ export default function LeftPanel({
                           className={`truncate text-xs ${
                             unread > 0
                               ? isDark
-                                ? "font-semibold text-[#F5F3FF]"
-                                : "font-semibold text-[#191329]"
+                                ? "font-semibold text-[#C4B5FD]"
+                                : "font-semibold text-[#6D28D9]"
                               : isDark
                                 ? "text-emerald-100/50"
                                 : "text-slate-500"

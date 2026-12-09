@@ -1185,6 +1185,7 @@ export default function HomePage({
           selectedChatId,
           mostRecentMessage(conversation.messages)
         );
+        setIsLoadingMessages(false);
 
         try {
           let groupReadMessageIds = new Set<string>();
@@ -2102,7 +2103,10 @@ export default function HomePage({
                 ? messages
                 : []
             }
-            isLoadingMessages={isLoadingMessages}
+            isLoadingMessages={
+              isLoadingMessages ||
+              Boolean(selectedChat && conversationUserId !== selectedChat.id)
+            }
             messagesError={messagesError}
             isConversationReady={
               Boolean(conversationId) &&
