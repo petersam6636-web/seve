@@ -1036,11 +1036,10 @@ export default function RightPanel({
         setMessageMenuPosition(null);
         setIsDeletingMessages(false);
         if (failedIds.length > 0) {
-          setSelectedMessageIds(failedIds);
           setMessageActionError(
             `${failedIds.length} message${
               failedIds.length === 1 ? "" : "s"
-            } could not be deleted. You can retry the selected messages.`
+            } could not be deleted. They may still appear in the conversation.`
           );
         }
         resolve(failedIds);
@@ -1048,27 +1047,27 @@ export default function RightPanel({
     });
   };
 
-  const deleteSelectedMessagesForMe = async () => {
-    if (messageSelectionMode !== "for-me") return;
-    const failedIds = await deleteSelectedMessages(
-      "for-me",
-      [...selectedMessageIds]
-    );
-    if (failedIds.length === 0) cancelMessageSelection();
+  const deleteSelectedMessagesForMe = () => {
+    if (
+      messageSelectionMode !== "for-me" ||
+      selectedMessageIds.length === 0 ||
+      isDeletingMessages
+    ) {
+      return;
+    }
+
+    const messageIds = [...selectedMessageIds];
+    cancelMessageSelection();
+    void deleteSelectedMessages("for-me", messageIds);
   };
 
-  const confirmPermanentDelete = async () => {
+  const confirmPermanentDelete = () => {
     if (pendingPermanentDeleteIds.length === 0 || isDeletingMessages) return;
-    const failedIds = await deleteSelectedMessages(
-      "permanently",
-      [...pendingPermanentDeleteIds]
-    );
-    if (failedIds.length === 0) {
-      setPendingPermanentDeleteIds([]);
-      cancelMessageSelection();
-    } else {
-      setPendingPermanentDeleteIds(failedIds);
-    }
+
+    const messageIds = [...pendingPermanentDeleteIds];
+    setPendingPermanentDeleteIds([]);
+    cancelMessageSelection();
+    void deleteSelectedMessages("permanently", messageIds);
   };
 
   const confirmPermanentMemberDelete = async () => {
@@ -3296,16 +3295,10 @@ export default function RightPanel({
                   }}
                   className={
                     isSelectingMessages
-                      ? `relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
-                          selectedMessageIds.includes(message.id)
-                            ? isDark
-                              ? "border-[#7C3AED]/70 bg-[#7C3AED]/15"
-                              : "border-[#7C3AED]/30 bg-[#F8F5FF]"
-                            : isMessageSelectable
-                              ? isDark
-                                ? "border-transparent bg-transparent hover:bg-white/[0.04]"
-                                : "border-transparent bg-transparent hover:bg-[#7C3AED]/[0.04]"
-                              : "cursor-not-allowed border-transparent bg-transparent opacity-60"
+                      ? `relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                          isMessageSelectable
+                            ? "bg-transparent"
+                            : "cursor-not-allowed bg-transparent opacity-60"
                         }`
                       : `relative flex ${
                           isMine ? "justify-end" : "justify-start"
@@ -3881,7 +3874,7 @@ export default function RightPanel({
                   isDeletingMessages ||
                   !onDeleteMessage
                 }
-                onClick={() => void confirmPermanentDelete()}
+                onClick={confirmPermanentDelete}
                 className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isDeletingMessages

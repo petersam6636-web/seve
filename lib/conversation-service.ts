@@ -865,6 +865,56 @@ export async function getMembersForUser(
 
   if (data === null) return { members: [], groups: [] };
   const result = parseGetMembersResult(data);
+  const { data: groupMembershipStatuses, error: groupMembershipError } =
+    await supabase
+      .from(TABLES.USER_GROUPS)
+      .select("group_id, block, deleted")
+      .eq("user_id", userId);
+
+  if (groupMembershipError) {
+    console.error("Could not load group membership status:", groupMembershipError);
+    throw new Error(formatSupabaseError(groupMembershipError));
+  }
+
+  const groupStatusById = new Map(
+    (groupMembershipStatuses ?? []).map((membership) => [
+      membership.group_id,
+      membership,
+    ])
+  );
+  const missingGroupIds = [...groupStatusById.keys()].filter(
+    (groupId) => !result.groups.some((group) => group.id === groupId)
+  );
+  let groupsFromRpc = result.groups;
+  if (missingGroupIds.length > 0) {
+    const { data: missingGroups, error: missingGroupsError } = await supabase
+      .from(TABLES.CONVERSATION_GROUPS)
+      .select("id, name, description, group_logo, created_by, created_at")
+      .in("id", missingGroupIds);
+
+    if (missingGroupsError) {
+      console.error("Could not load blocked group details:", missingGroupsError);
+      throw new Error(formatSupabaseError(missingGroupsError));
+    }
+
+    const missingGroupsById = new Map(
+      (missingGroups ?? []).map((group) => [group.id, group])
+    );
+    if (missingGroupIds.some((groupId) => !missingGroupsById.has(groupId))) {
+      throw new Error("Could not load details for one or more group memberships.");
+    }
+    groupsFromRpc = [...groupsFromRpc, ...(missingGroups ?? [])];
+  }
+  const groupsWithStatus = groupsFromRpc
+    .filter((group) => groupStatusById.has(group.id))
+    .map((group) => {
+      const membershipStatus = groupStatusById.get(group.id);
+      return {
+        ...group,
+        block: membershipStatus?.block === true,
+        deleted: membershipStatus?.deleted === true,
+      };
+    });
   const members = await Promise.all(
     result.members.map(async (member) => {
       const path = member.profile_image;
@@ -885,9 +935,9 @@ export async function getMembersForUser(
     })
   );
   const groups = await Promise.all(
-    result.groups.map(async (group) => {
-      const path = group.group_logo;
-      if (!path || /^https?:\/\//i.test(path)) return group;
+    groupsWithStatus.map(async (groupWithStatus) => {
+      const path = groupWithStatus.group_logo;
+      if (!path || /^https?:\/\//i.test(path)) return groupWithStatus;
 
       const { data: signedUrl, error: signedUrlError } = await supabase.storage
         .from(ATTACHMENTS_BUCKET)
@@ -896,11 +946,11 @@ export async function getMembersForUser(
       if (signedUrlError) {
         console.error("Could not create a group logo URL:", signedUrlError);
         throw new Error(
-          `Could not load the logo for "${group.name}": ${signedUrlError.message}`
+          `Could not load the logo for "${groupWithStatus.name}": ${signedUrlError.message}`
         );
       }
 
-      return { ...group, group_logo: signedUrl.signedUrl };
+      return { ...groupWithStatus, group_logo: signedUrl.signedUrl };
     })
   );
 

@@ -344,30 +344,30 @@ export default function LeftPanel({
     setIsGroupDeleteConfirmationOpen(false);
     setBlockMembersError(null);
   };
-  const confirmBlockSelection = async () => {
+  const confirmBlockSelection = () => {
     const onBlock =
       selectionKind === "member" ? onBlockMembers : onBlockGroups;
     if (!onBlock || selectedEntityIds.length === 0 || isApplyingSelection) {
       return;
     }
 
+    const ids = [...selectedEntityIds];
     setIsApplyingSelection(true);
     setBlockMembersError(null);
-    try {
-      await onBlock(selectedEntityIds);
-      cancelMemberSelection();
-    } catch (error) {
-      console.error("Could not block selected chats:", error);
-      setBlockMembersError(
-        error instanceof Error
-          ? error.message
-          : "The selected chats could not be blocked."
-      );
-    } finally {
-      setIsApplyingSelection(false);
-    }
+    cancelMemberSelection();
+    void Promise.resolve()
+      .then(() => onBlock(ids))
+      .catch((error: unknown) => {
+        console.error("Could not block selected chats:", error);
+        setBlockMembersError(
+          error instanceof Error
+            ? error.message
+            : "The selected chats could not be blocked."
+        );
+      })
+      .finally(() => setIsApplyingSelection(false));
   };
-  const confirmDeleteGroups = async () => {
+  const confirmDeleteGroups = () => {
     if (
       !onDeleteGroups ||
       selectionKind !== "group" ||
@@ -377,21 +377,21 @@ export default function LeftPanel({
       return;
     }
 
+    const ids = [...selectedEntityIds];
     setIsApplyingSelection(true);
     setBlockMembersError(null);
-    try {
-      await onDeleteGroups(selectedEntityIds);
-      cancelMemberSelection();
-    } catch (error) {
-      console.error("Could not remove selected groups:", error);
-      setBlockMembersError(
-        error instanceof Error
-          ? error.message
-          : "The selected groups could not be removed."
-      );
-    } finally {
-      setIsApplyingSelection(false);
-    }
+    cancelMemberSelection();
+    void Promise.resolve()
+      .then(() => onDeleteGroups(ids))
+      .catch((error: unknown) => {
+        console.error("Could not remove selected groups:", error);
+        setBlockMembersError(
+          error instanceof Error
+            ? error.message
+            : "The selected groups could not be removed."
+        );
+      })
+      .finally(() => setIsApplyingSelection(false));
   };
 
   useEffect(() => {
@@ -637,6 +637,15 @@ export default function LeftPanel({
           />
         </div>
       </div>
+
+      {blockMembersError && (
+        <p
+          role="alert"
+          className="mx-5 mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+          {blockMembersError}
+        </p>
+      )}
 
       {/* CHAT FILTERS */}
 
