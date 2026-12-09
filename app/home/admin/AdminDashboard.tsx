@@ -4,6 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArcElement,
+  Chart as ChartJS,
+  Tooltip,
+} from "chart.js";
+import { Doughnut } from "react-chartjs-2";
+import {
   Activity,
   BellRing,
   CheckCheck,
@@ -32,6 +38,48 @@ import {
   subscribeToTheme,
 } from "@/lib/theme";
 import type { ChatTheme } from "../chat.types";
+
+ChartJS.register(ArcElement, Tooltip);
+
+interface OptimisticAnnouncement {
+  id: string;
+  content: string | null;
+  created_at: string;
+}
+
+function MetricRing({
+  percentage,
+  isDark,
+}: {
+  percentage: number;
+  isDark: boolean;
+}) {
+  return (
+    <div className="relative size-[76px] shrink-0" aria-label={`${percentage}%`}>
+      <Doughnut
+        data={{
+          datasets: [
+            {
+              data: [percentage, 100 - percentage],
+              backgroundColor: ["#10B981", isDark ? "#302844" : "#E8E2F0"],
+              borderWidth: 0,
+              hoverOffset: 0,
+            },
+          ],
+        }}
+        options={{
+          cutout: "78%",
+          events: [],
+          maintainAspectRatio: true,
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        }}
+      />
+      <span className="absolute inset-0 grid place-items-center text-xs font-bold">
+        {percentage}%
+      </span>
+    </div>
+  );
+}
 
 interface AdminDashboardProps {
   authenticatedUserId: string;
@@ -65,6 +113,9 @@ export default function AdminDashboard({
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [announcementError, setAnnouncementError] = useState<string | null>(null);
   const [announcementNotice, setAnnouncementNotice] = useState<string | null>(null);
+  const [optimisticAnnouncements, setOptimisticAnnouncements] = useState<
+    OptimisticAnnouncement[]
+  >([]);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -97,11 +148,23 @@ export default function AdminDashboard({
     setAnnouncementError(null);
     setAnnouncementNotice(null);
     setIsPublishing(true);
+    const optimisticAnnouncement: OptimisticAnnouncement = {
+      id: `pending-${Date.now()}`,
+      content: payload.content.trim() || null,
+      created_at: new Date().toISOString(),
+    };
+    setOptimisticAnnouncements((current) => [...current, optimisticAnnouncement]);
     try {
       await publishAdminAnnouncement(authenticatedUserId, payload);
       setAnnouncementNotice("Your announcement was sent to all registered users.");
-      void refreshDashboard();
+      await refreshDashboard();
+      setOptimisticAnnouncements((current) =>
+        current.filter(({ id }) => id !== optimisticAnnouncement.id)
+      );
     } catch (error) {
+      setOptimisticAnnouncements((current) =>
+        current.filter(({ id }) => id !== optimisticAnnouncement.id)
+      );
       console.error("Could not publish the announcement:", error);
       setAnnouncementError(errorText(error));
       throw error;
@@ -134,6 +197,7 @@ export default function AdminDashboard({
         {
           label: "Registered users",
           value: snapshot.registeredUsers,
+          percentage: snapshot.registeredUsers > 0 ? 100 : 0,
           detail: "Profiles on the platform",
           Icon: UsersRound,
           color: "text-violet-600 dark:text-violet-300",
@@ -141,6 +205,9 @@ export default function AdminDashboard({
         {
           label: "Online now",
           value: snapshot.onlineUsers,
+          percentage: snapshot.registeredUsers
+            ? Math.round((snapshot.onlineUsers / snapshot.registeredUsers) * 100)
+            : 0,
           detail: "Seen in the last 90 seconds",
           Icon: Wifi,
           color: "text-emerald-600 dark:text-emerald-300",
@@ -148,6 +215,9 @@ export default function AdminDashboard({
         {
           label: "Offline",
           value: snapshot.offlineUsers,
+          percentage: snapshot.registeredUsers
+            ? Math.round((snapshot.offlineUsers / snapshot.registeredUsers) * 100)
+            : 0,
           detail: "Registered users not recently active",
           Icon: WifiOff,
           color: "text-slate-500 dark:text-slate-300",
@@ -155,6 +225,9 @@ export default function AdminDashboard({
         {
           label: "Conversation groups",
           value: snapshot.groups,
+          percentage: snapshot.registeredUsers
+            ? Math.min(100, Math.round((snapshot.groups / snapshot.registeredUsers) * 100))
+            : 0,
           detail: `${snapshot.groupMemberships} group memberships`,
           Icon: Activity,
           color: "text-fuchsia-600 dark:text-fuchsia-300",
@@ -162,6 +235,9 @@ export default function AdminDashboard({
         {
           label: "Announcements",
           value: snapshot.announcements,
+          percentage: snapshot.registeredUsers
+            ? Math.min(100, Math.round((snapshot.announcements / snapshot.registeredUsers) * 100))
+            : 0,
           detail: "Broadcast messages sent",
           Icon: Megaphone,
           color: "text-purple-600 dark:text-purple-300",
@@ -169,6 +245,14 @@ export default function AdminDashboard({
         {
           label: "Read receipts",
           value: snapshot.readReceipts,
+          percentage:
+            snapshot.readReceipts + snapshot.unreadReceipts > 0
+              ? Math.round(
+                  (snapshot.readReceipts /
+                    (snapshot.readReceipts + snapshot.unreadReceipts)) *
+                    100
+                )
+              : 0,
           detail: `${snapshot.unreadReceipts} still unread`,
           Icon: CheckCheck,
           color: "text-blue-600 dark:text-blue-300",
@@ -190,7 +274,7 @@ export default function AdminDashboard({
             : "border-[#E8E2F0] bg-white/90"
         }`}
       >
-        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="flex min-h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link
             href="/home/admin"
             className="flex items-center gap-3 text-inherit no-underline"
@@ -239,7 +323,7 @@ export default function AdminDashboard({
         </div>
       </header>
 
-      <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+      <div className="w-full space-y-8 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
         {dashboardError && activeTab !== "home" && (
           <div
             role="alert"
@@ -259,7 +343,7 @@ export default function AdminDashboard({
                   ADMIN CONTROL CENTER
                 </span>
                 <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
-                  Welcome back, {adminName}
+                  Welcome back, Solomon Arthur
                 </h1>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-white/80 sm:text-base">
                   A clear view of your community, conversations, and announcements.
@@ -310,7 +394,7 @@ export default function AdminDashboard({
                 </button>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:auto-rows-fr">
                 {isLoading
                   ? Array.from({ length: 6 }, (_, index) => (
                       <div
@@ -319,12 +403,12 @@ export default function AdminDashboard({
                         className={`h-36 animate-pulse rounded-2xl border ${panelClass}`}
                       />
                     ))
-                  : stats.map(({ label, value, detail, Icon, color }) => (
+                  : stats.map(({ label, value, percentage, detail, Icon, color }) => (
                       <article
                         key={label}
-                        className={`rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass}`}
+                      className={`rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass} ${label === "Registered users" ? "sm:col-span-2 xl:row-span-2" : label === "Online now" ? "xl:col-span-2" : ""}`}
                       >
-                        <div className="flex items-start justify-between gap-3">
+                      <div className="flex h-full items-center justify-between gap-4">
                           <div>
                             <p className={`text-sm font-medium ${mutedText}`}>
                               {label}
@@ -332,12 +416,18 @@ export default function AdminDashboard({
                             <p className="mt-3 text-3xl font-bold tracking-tight">
                               {value.toLocaleString()}
                             </p>
+                            <p className={`mt-2 text-xs font-semibold ${mutedText}`}>
+                              {percentage}% of 100%
+                            </p>
+                            <p className={`mt-3 text-xs ${mutedText}`}>{detail}</p>
                           </div>
-                          <span className={`grid size-11 place-items-center rounded-2xl bg-[#F1EDFA] dark:bg-[#201A35] ${color}`}>
-                            <Icon size={20} />
-                          </span>
+                          <div className="flex flex-col items-center gap-2">
+                            <span className={`grid size-10 place-items-center rounded-xl bg-[#F1EDFA] dark:bg-[#201A35] ${color}`}>
+                              <Icon size={18} />
+                            </span>
+                            <MetricRing percentage={percentage} isDark={isDark} />
+                          </div>
                         </div>
-                        <p className={`mt-3 text-xs ${mutedText}`}>{detail}</p>
                       </article>
                     ))}
               </div>
@@ -369,92 +459,76 @@ export default function AdminDashboard({
         )}
 
         {activeTab === "update" && (
-          <section className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
-            <div className={`rounded-3xl border p-5 shadow-sm sm:p-7 ${panelClass}`}>
-              <div className="mb-6 flex items-start gap-3">
-                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
-                  <Megaphone size={22} />
-                </span>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7C3AED] dark:text-[#A78BFA]">
-                    Announcement studio
-                  </p>
-                  <h1 className="mt-1 text-2xl font-bold tracking-tight">
-                    Write to your community
-                  </h1>
-                  <p className={`mt-2 text-sm leading-6 ${mutedText}`}>
-                    Your message will be delivered to every registered user. They can read it in their Announcements chat.
-                  </p>
-                </div>
+          <section className={`flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-2xl border ${panelClass}`}>
+            <header className={`flex items-center gap-3 border-b px-5 py-4 sm:px-7 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                <UsersRound size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">All members</p>
+                <p className={`mt-0.5 text-xs ${mutedText}`}>Community announcement chat</p>
               </div>
+              <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
+                <span className="size-2 rounded-full bg-emerald-500" />
+                {snapshot?.registeredUsers ?? 0} recipients
+              </span>
+            </header>
 
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-7">
               {announcementError && (
-                <div
-                  role="alert"
-                  className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200"
-                >
+                <p role="alert" className="mx-auto max-w-2xl rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-200">
                   {announcementError}
-                </div>
+                </p>
               )}
               {announcementNotice && (
-                <div
-                  role="status"
-                  className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-200"
-                >
+                <p role="status" className="mx-auto max-w-2xl rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
                   {announcementNotice}
+                </p>
+              )}
+              {[
+                ...(snapshot?.recentAnnouncements ?? []),
+                ...optimisticAnnouncements,
+              ]
+                .sort((left, right) =>
+                  left.created_at.localeCompare(right.created_at)
+                )
+                .map((announcement) => {
+                  const pending = optimisticAnnouncements.some(
+                    ({ id }) => id === announcement.id
+                  );
+                  return (
+                    <article key={announcement.id} className="ml-auto max-w-2xl rounded-2xl rounded-br-sm bg-[#7C3AED] px-4 py-3 text-white shadow-sm sm:px-5">
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                        {announcement.content || "Attachment announcement"}
+                      </p>
+                      <div className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-white/75">
+                        <time dateTime={announcement.created_at}>
+                          {formatAnnouncementDate(announcement.created_at)}
+                        </time>
+                        {pending ? <span>Sending…</span> : <CheckCheck size={14} />}
+                      </div>
+                    </article>
+                  );
+                })}
+              {!snapshot?.recentAnnouncements.length && !optimisticAnnouncements.length && (
+                <div className={`grid min-h-48 place-items-center text-center ${mutedText}`}>
+                  <div>
+                    <BellRing className="mx-auto mb-3 opacity-60" size={24} />
+                    <p className="text-sm font-medium">No announcements yet</p>
+                    <p className="mt-1 text-xs">Your messages to the community will appear here.</p>
+                  </div>
                 </div>
               )}
+            </div>
+
+            <div className={`border-t p-4 sm:px-7 sm:py-5 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
               <ChatInput
                 theme={theme}
-                placeholder="Share an update with everyone…"
+                placeholder="Write a message to all members…"
                 isSending={isPublishing}
                 onSend={handlePublish}
                 onSendError={(error) => setAnnouncementError(errorText(error))}
               />
-            </div>
-
-            <div className={`rounded-3xl border p-5 shadow-sm sm:p-7 ${panelClass}`}>
-              <div className="mb-5 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold">Recent announcements</h2>
-                  <p className={`mt-1 text-xs ${mutedText}`}>
-                    {snapshot?.readReceipts ?? 0} read · {snapshot?.unreadReceipts ?? 0} unread
-                  </p>
-                </div>
-                <span className="grid size-10 place-items-center rounded-xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
-                  <CheckCheck size={18} />
-                </span>
-              </div>
-              {snapshot?.recentAnnouncements.length ? (
-                <ul className="space-y-3">
-                  {snapshot.recentAnnouncements.map((announcement) => (
-                    <li
-                      key={announcement.id}
-                      className={`rounded-2xl border p-4 ${
-                        isDark
-                          ? "border-[#302844] bg-[#201A35]/60"
-                          : "border-[#E8E2F0] bg-[#F8F7FC]"
-                      }`}
-                    >
-                      <p className="whitespace-pre-wrap break-words text-sm leading-6">
-                        {announcement.content || "Attachment announcement"}
-                      </p>
-                      <time
-                        dateTime={announcement.created_at}
-                        className={`mt-3 block text-xs ${mutedText}`}
-                      >
-                        {formatAnnouncementDate(announcement.created_at)}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className={`rounded-2xl border border-dashed p-6 text-center ${mutedText}`}>
-                  <BellRing className="mx-auto mb-3 opacity-60" size={23} />
-                  <p className="text-sm font-medium">No announcements yet</p>
-                  <p className="mt-1 text-xs">Your published updates will appear here.</p>
-                </div>
-              )}
             </div>
           </section>
         )}
@@ -514,12 +588,14 @@ export default function AdminDashboard({
         )}
       </div>
 
-      <BottomNavigation
-        activeTab={activeTab}
-        onHomeClick={() => setActiveTab("home")}
-        onUpdateClick={() => setActiveTab("update")}
-        onSettingsClick={() => setActiveTab("settings")}
-      />
+      {activeTab !== "update" && (
+        <BottomNavigation
+          activeTab={activeTab}
+          onHomeClick={() => setActiveTab("home")}
+          onUpdateClick={() => setActiveTab("update")}
+          onSettingsClick={() => setActiveTab("settings")}
+        />
+      )}
     </main>
   );
 }
