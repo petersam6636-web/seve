@@ -105,31 +105,46 @@ async function signAdminAttachments(
 }
 
 function parseAdminMessageRead(value: unknown): AdminMessageRead {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== "string" ||
-    typeof value.admin_message_id !== "string" ||
-    (typeof value.content !== "string" && value.content !== null) ||
-    typeof value.user_id !== "string" ||
-    typeof value.is_read !== "boolean" ||
-    typeof value.created_at !== "string"
-  ) {
+  if (!isRecord(value)) {
     throw new Error("The database returned invalid announcement data.");
   }
 
-  const rawAttachments = value.attachments;
-  if (rawAttachments !== null && !Array.isArray(rawAttachments)) {
+  const {
+    id,
+    admin_message_id: adminMessageId,
+    content,
+    attachments: rawAttachments,
+    user_id: userId,
+    is_read: isRead,
+    created_at: createdAt,
+  } = value;
+  if (
+    typeof id !== "string" ||
+    typeof adminMessageId !== "string" ||
+    (typeof content !== "string" && content !== null) ||
+    typeof userId !== "string" ||
+    typeof isRead !== "boolean" ||
+    typeof createdAt !== "string"
+  ) {
+    throw new Error("The database returned invalid announcement data.");
+  }
+  let attachments: unknown[];
+  if (rawAttachments === null) {
+    attachments = [];
+  } else if (Array.isArray(rawAttachments)) {
+    attachments = rawAttachments;
+  } else {
     throw new Error("An announcement contains invalid attachment data.");
   }
 
   return {
-    id: value.id,
-    admin_message_id: value.admin_message_id,
-    content: value.content,
-    attachments: (rawAttachments ?? []).map(parseAttachment),
-    user_id: value.user_id,
-    is_read: value.is_read,
-    created_at: value.created_at,
+    id,
+    admin_message_id: adminMessageId,
+    content,
+    attachments: attachments.map(parseAttachment),
+    user_id: userId,
+    is_read: isRead,
+    created_at: createdAt,
   };
 }
 
