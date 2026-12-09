@@ -1260,24 +1260,119 @@ export async function markGroupConversationAsRead(
     throw new Error("A group member is required to mark messages as read.");
   }
 
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(formatSupabaseError(authError));
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
   const uniqueMessageIds = [
     ...new Set(messageIds.filter((messageId) => messageId.trim())),
   ];
   if (uniqueMessageIds.length === 0) return;
 
-  const { error } = await supabase
+  const { data: messages, error: messagesError } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select("id, conversation_id")
+    .in("id", uniqueMessageIds)
+    .neq("sender_id", userId);
+
+  if (messagesError) {
+    console.error("Could not load group messages to mark as read:", messagesError);
+    throw new Error(formatSupabaseError(messagesError));
+  }
+
+  const conversationIds = [
+    ...new Set((messages ?? []).map(({ conversation_id }) => conversation_id)),
+  ];
+  if (conversationIds.length === 0) return;
+
+  const { data: groups, error: groupsError } = await supabase
+    .from(TABLES.CONVERSATION_GROUPS)
+    .select("id")
+    .in("id", conversationIds);
+
+  if (groupsError) {
+    console.error("Could not verify group messages to mark as read:", groupsError);
+    throw new Error(formatSupabaseError(groupsError));
+  }
+
+  const groupIds = new Set((groups ?? []).map(({ id }) => id));
+  const groupMessageIds = [
+    ...new Set(
+      (messages ?? [])
+        .filter((message) => groupIds.has(message.conversation_id))
+        .map(({ id }) => id)
+    ),
+  ];
+  if (groupMessageIds.length === 0) return;
+
+  const { data: existingReads, error: readsError } = await supabase
+    .from(TABLES.CONVERSATION_MESSAGE_READS)
+    .select("message_id")
+    .eq("user_id", userId)
+    .in("message_id", groupMessageIds);
+
+  if (readsError) {
+    console.error("Could not load group message receipts:", readsError);
+    throw new Error(formatSupabaseError(readsError));
+  }
+
+  const existingMessageIds = new Set(
+    (existingReads ?? []).map(({ message_id }) => message_id)
+  );
+  const readAt = new Date().toISOString();
+  const { error: updateError } = await supabase
     .from(TABLES.CONVERSATION_MESSAGE_READS)
     .update({
       is_read: true,
-      read_at: new Date().toISOString(),
+      read_at: readAt,
     })
     .eq("user_id", userId)
-    .in("message_id", uniqueMessageIds)
+    .in("message_id", groupMessageIds)
     .eq("is_read", false);
 
-  if (error) {
-    console.error("Could not mark group messages as read:", error);
-    throw new Error(formatSupabaseError(error));
+  if (updateError) {
+    console.error("Could not mark group messages as read:", updateError);
+    throw new Error(formatSupabaseError(updateError));
+  }
+
+  const missingMessageIds = groupMessageIds.filter(
+    (messageId) => !existingMessageIds.has(messageId)
+  );
+  if (missingMessageIds.length > 0) {
+    const { error: insertError } = await supabase
+      .from(TABLES.CONVERSATION_MESSAGE_READS)
+      .insert(
+        missingMessageIds.map((message_id) => ({
+          message_id,
+          user_id: userId,
+          is_read: true,
+          read_at: readAt,
+        }))
+      );
+
+    if (insertError) {
+      if (isRecord(insertError) && insertError.code === "23505") {
+        const { error: retryError } = await supabase
+          .from(TABLES.CONVERSATION_MESSAGE_READS)
+          .update({ is_read: true, read_at: readAt })
+          .eq("user_id", userId)
+          .in("message_id", missingMessageIds)
+          .eq("is_read", false);
+
+        if (!retryError) return;
+        console.error("Could not reconcile concurrent group read receipts:", retryError);
+        throw new Error(formatSupabaseError(retryError));
+      }
+
+      console.error("Could not create missing group read receipts:", insertError);
+      throw new Error(formatSupabaseError(insertError));
+    }
   }
 }
 

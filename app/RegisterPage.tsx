@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, MessageCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase-client.js";
+import { getAdminDestination } from "@/lib/role-routing";
 
 type AuthMode = "sign-in" | "sign-up";
 
@@ -60,8 +61,10 @@ export default function RegisterPage() {
     setReturnTo(destination);
 
     let active = true;
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") redirectTo(destination);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN") {
+        redirectTo(getAdminDestination(session?.user) ?? destination);
+      }
     });
 
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
@@ -70,7 +73,9 @@ export default function RegisterPage() {
         setIsError(true);
         setMessage("We couldn’t verify your session. Please try again.");
       } else if (sessionData.session) {
-        redirectTo(destination);
+        redirectTo(
+          getAdminDestination(sessionData.session.user) ?? destination
+        );
       }
     });
 
@@ -88,12 +93,12 @@ export default function RegisterPage() {
 
     try {
       if (mode === "sign-in") {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
         if (error) throw error;
-        redirectTo(returnTo);
+        redirectTo(getAdminDestination(data.user) ?? returnTo);
         return;
       }
 
@@ -108,7 +113,7 @@ export default function RegisterPage() {
       if (error) throw error;
 
       if (data.session) {
-        redirectTo(returnTo);
+        redirectTo(getAdminDestination(data.session.user) ?? returnTo);
         return;
       }
 

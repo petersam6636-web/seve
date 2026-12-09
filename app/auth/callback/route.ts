@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { getAdminDestination } from "@/lib/role-routing";
 
 export async function GET(request: Request) {
   const { origin, searchParams } = new URL(request.url);
@@ -17,7 +18,21 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(new URL(nextPath, origin));
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+
+      if (userError) {
+        console.error("Could not verify the authenticated user after callback.", {
+          code: userError.code,
+          message: userError.message,
+        });
+      }
+
+      return NextResponse.redirect(
+        new URL(getAdminDestination(user) ?? nextPath, origin)
+      );
     }
   }
 
