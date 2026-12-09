@@ -37,8 +37,7 @@ import {
 } from "@/lib/conversation-service";
 import { createGroup } from "@/lib/actions/createGroup";
 import { updateCurrentProfile } from "@/lib/profile-service";
-import type { Message } from "@/types";
-import type { ForwardMessagesResult } from "@/types";
+import type { ForwardMessagesResult, Message } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import BottomNavigation from "@/components/BottomNavigation";
 

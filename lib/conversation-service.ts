@@ -910,8 +910,12 @@ export async function getMembersForUser(
 export async function forwardMessages(
   params: ForwardMessagesParams
 ): Promise<ForwardMessagesResult> {
-  const messageIds = [...new Set(params.p_message_ids.map((id) => id.trim()).filter(Boolean))];
-  const recipientIds = [...new Set(params.p_recipient_ids.map((id) => id.trim()).filter(Boolean))];
+  const messageIds = [
+    ...new Set(params.p_message_ids.map((id) => id.trim()).filter(Boolean)),
+  ];
+  const recipientIds = [
+    ...new Set(params.p_recipient_ids.map((id) => id.trim()).filter(Boolean)),
+  ];
   const userId = params.p_user_id.trim();
 
   if (!userId || messageIds.length === 0 || recipientIds.length === 0) {
@@ -924,7 +928,10 @@ export async function forwardMessages(
   } = await supabase.auth.getUser();
 
   if (authError) {
-    console.error("Could not verify the current user before forwarding:", authError);
+    console.error(
+      "Could not verify the current user before forwarding:",
+      authError
+    );
     throw new Error(formatSupabaseError(authError));
   }
   if (!user || user.id !== userId) {

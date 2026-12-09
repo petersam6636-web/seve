@@ -37,8 +37,7 @@ import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
 import { playSentSound } from "@/components/PlaySound";
 import StatusPage from "@/components/status/StatusPage";
-import type { Member } from "@/types";
-import type { ForwardMessagesResult } from "@/types";
+import type { ForwardMessagesResult, Member } from "@/types";
 import type { UpdatedProfile } from "@/lib/profile-service";
 
 import type {
@@ -835,6 +834,7 @@ export default function RightPanel({
     setMessageMenuAnchor({ element, isMine });
     setMessageMenuPosition(null);
     setMessageActionError(null);
+    setMessageActionNotice(null);
     setContextMenuMessageId(messageId);
     messageMenuTimer.current = window.setTimeout(() => {
       setContextMenuMessageId(null);
