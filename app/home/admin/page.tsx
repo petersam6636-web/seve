@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getAdminDestination } from "@/lib/role-routing";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import AdminDashboard from "./AdminDashboard";
+import Loading from "../Loading";
 
 interface AdminHomeProps {
   searchParams: Promise<{
@@ -10,7 +12,28 @@ interface AdminHomeProps {
   }>;
 }
 
-export default async function AdminHome({ searchParams }: AdminHomeProps) {
+export default function AdminHome({ searchParams }: AdminHomeProps) {
+  return (
+    <Suspense fallback={<AdminHomeLoading />}>
+      <AuthenticatedAdminHome searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+function AdminHomeLoading() {
+  return (
+    <main
+      aria-busy="true"
+      className="flex min-h-[100dvh] items-center justify-center bg-[#F8F7FC] text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]"
+    >
+      <Loading label="Loading the admin dashboard..." />
+    </main>
+  );
+}
+
+async function AuthenticatedAdminHome({
+  searchParams,
+}: AdminHomeProps) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
