@@ -370,14 +370,18 @@ export async function publishAdminAnnouncement(
 
     const { error: recipientsError } = await supabase
       .from("admin_message_users")
-      .insert(
+      .upsert(
         recipientIds.map((recipientId) => ({
           admin_message_id: adminMessageId,
           content: content || null,
           attachments: storedAttachments,
           user_id: recipientId,
           is_read: false,
-        }))
+        })),
+        {
+          onConflict: "admin_message_id,user_id",
+          ignoreDuplicates: true,
+        }
       );
 
     if (recipientsError) {

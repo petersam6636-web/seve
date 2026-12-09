@@ -1117,18 +1117,32 @@ export async function addGroupMembers(
 export async function getUnreadConversationSummaries(
   userId: string
 ): Promise<Record<string, UnreadConversationSummary>> {
-  const { data: groups, error: groupsError } = await supabase
-    .from(TABLES.CONVERSATION_GROUPS)
-    .select("id");
+  const { data: memberships, error: membershipsError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .select("conversation_id")
+    .eq("user_id", userId);
+
+  if (membershipsError) {
+    console.error("Could not load group memberships for unread counts:", membershipsError);
+    throw new Error(formatSupabaseError(membershipsError));
+  }
+
+  const membershipConversationIds = [
+    ...new Set((memberships ?? []).map(({ conversation_id }) => conversation_id)),
+  ];
+  const { data: groups, error: groupsError } = membershipConversationIds.length
+    ? await supabase
+        .from(TABLES.CONVERSATION_GROUPS)
+        .select("id")
+        .in("id", membershipConversationIds)
+    : { data: [], error: null };
 
   if (groupsError) {
     console.error("Could not load group conversations for unread counts:", groupsError);
     throw new Error(formatSupabaseError(groupsError));
   }
 
-  const groupConversationIds = new Set(
-    (groups ?? []).map((group) => group.id)
-  );
+  const groupConversationIds = new Set((groups ?? []).map(({ id }) => id));
   const { data, error } = await supabase
     .from(TABLES.CONVERSATIONS)
     .select("conversation_id, sender_id, content, attachments, created_at")
@@ -1173,42 +1187,45 @@ export async function getUnreadConversationSummaries(
     };
   }
 
-  const { data: unreadGroupReads, error: groupReadsError } = await supabase
-    .from(TABLES.CONVERSATION_MESSAGE_READS)
-    .select("message_id")
-    .eq("user_id", userId)
-    .eq("is_read", false);
-
-  if (groupReadsError) {
-    console.error("Could not load unread group message receipts:", groupReadsError);
-    throw new Error(formatSupabaseError(groupReadsError));
-  }
-
-  const unreadGroupMessageIds = [
-    ...new Set((unreadGroupReads ?? []).map(({ message_id }) => message_id)),
-  ];
-
-  if (unreadGroupMessageIds.length > 0) {
-    const { data: unreadGroupMessages, error: groupMessagesError } = await supabase
+  const groupIds = [...groupConversationIds];
+  if (groupIds.length > 0) {
+    const { data: groupMessages, error: groupMessagesError } = await supabase
       .from(TABLES.CONVERSATIONS)
       .select("id, conversation_id, sender_id, content, attachments, created_at")
-      .in("id", unreadGroupMessageIds)
+      .in("conversation_id", groupIds)
       .eq("link_delete", false)
       .neq("sender_id", userId)
       .order("created_at", { ascending: false });
 
     if (groupMessagesError) {
-      console.error("Could not load unread group messages:", groupMessagesError);
+      console.error("Could not load group messages for unread counts:", groupMessagesError);
       throw new Error(formatSupabaseError(groupMessagesError));
     }
 
-    for (const message of unreadGroupMessages ?? []) {
+    const groupMessageIds = (groupMessages ?? []).map(({ id }) => id);
+    const readMessageIds = new Set<string>();
+    for (let start = 0; start < groupMessageIds.length; start += 100) {
+      const batch = groupMessageIds.slice(start, start + 100);
+      const { data: receipts, error: receiptsError } = await supabase
+        .from(TABLES.CONVERSATION_MESSAGE_READS)
+        .select("message_id, is_read")
+        .eq("user_id", userId)
+        .in("message_id", batch)
+        .eq("is_read", true);
+
+      if (receiptsError) {
+        console.error("Could not load group message read receipts:", receiptsError);
+        throw new Error(formatSupabaseError(receiptsError));
+      }
+
+      for (const receipt of receipts ?? []) {
+        readMessageIds.add(receipt.message_id);
+      }
+    }
+
+    for (const message of groupMessages ?? []) {
       const groupId = message.conversation_id;
-      if (
-        !groupId ||
-        !groupConversationIds.has(groupId) ||
-        !message.sender_id
-      ) {
+      if (!groupId || !groupConversationIds.has(groupId) || readMessageIds.has(message.id)) {
         continue;
       }
 
@@ -1319,68 +1336,22 @@ export async function markGroupConversationAsRead(
   ];
   if (groupMessageIds.length === 0) return;
 
-  const { data: existingReads, error: readsError } = await supabase
-    .from(TABLES.CONVERSATION_MESSAGE_READS)
-    .select("message_id")
-    .eq("user_id", userId)
-    .in("message_id", groupMessageIds);
-
-  if (readsError) {
-    console.error("Could not load group message receipts:", readsError);
-    throw new Error(formatSupabaseError(readsError));
-  }
-
-  const existingMessageIds = new Set(
-    (existingReads ?? []).map(({ message_id }) => message_id)
-  );
   const readAt = new Date().toISOString();
-  const { error: updateError } = await supabase
+  const { error: upsertError } = await supabase
     .from(TABLES.CONVERSATION_MESSAGE_READS)
-    .update({
-      is_read: true,
-      read_at: readAt,
-    })
-    .eq("user_id", userId)
-    .in("message_id", groupMessageIds)
-    .eq("is_read", false);
+    .upsert(
+      groupMessageIds.map((message_id) => ({
+        message_id,
+        user_id: userId,
+        is_read: true,
+        read_at: readAt,
+      })),
+      { onConflict: "message_id,user_id" }
+    );
 
-  if (updateError) {
-    console.error("Could not mark group messages as read:", updateError);
-    throw new Error(formatSupabaseError(updateError));
-  }
-
-  const missingMessageIds = groupMessageIds.filter(
-    (messageId) => !existingMessageIds.has(messageId)
-  );
-  if (missingMessageIds.length > 0) {
-    const { error: insertError } = await supabase
-      .from(TABLES.CONVERSATION_MESSAGE_READS)
-      .insert(
-        missingMessageIds.map((message_id) => ({
-          message_id,
-          user_id: userId,
-          is_read: true,
-          read_at: readAt,
-        }))
-      );
-
-    if (insertError) {
-      if (isRecord(insertError) && insertError.code === "23505") {
-        const { error: retryError } = await supabase
-          .from(TABLES.CONVERSATION_MESSAGE_READS)
-          .update({ is_read: true, read_at: readAt })
-          .eq("user_id", userId)
-          .in("message_id", missingMessageIds)
-          .eq("is_read", false);
-
-        if (!retryError) return;
-        console.error("Could not reconcile concurrent group read receipts:", retryError);
-        throw new Error(formatSupabaseError(retryError));
-      }
-
-      console.error("Could not create missing group read receipts:", insertError);
-      throw new Error(formatSupabaseError(insertError));
-    }
+  if (upsertError) {
+    console.error("Could not mark group messages as read:", upsertError);
+    throw new Error(formatSupabaseError(upsertError));
   }
 }
 

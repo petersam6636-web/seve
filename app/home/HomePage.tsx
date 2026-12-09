@@ -1069,6 +1069,15 @@ export default function HomePage({
         },
         scheduleRefresh
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "conversation_message_reads",
+        },
+        scheduleRefresh
+      )
       .subscribe((status) => {
         if (!active) return;
 
@@ -1522,7 +1531,7 @@ export default function HomePage({
       .on(
         "postgres_changes",
         {
-          event: "UPDATE",
+          event: "*",
           schema: "public",
           table: "conversation_message_reads",
         },
