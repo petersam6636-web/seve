@@ -63,7 +63,7 @@ export default function RegisterPage() {
     let active = true;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN") {
-        redirectTo(getAdminDestination(session?.user) ?? destination);
+        redirectTo(getAdminDestination(session?.user) ?? "/home");
       }
     });
 
@@ -74,7 +74,7 @@ export default function RegisterPage() {
         setMessage("We couldn’t verify your session. Please try again.");
       } else if (sessionData.session) {
         redirectTo(
-          getAdminDestination(sessionData.session.user) ?? destination
+          getAdminDestination(sessionData.session.user) ?? "/home"
         );
       }
     });
@@ -98,7 +98,7 @@ export default function RegisterPage() {
           password,
         });
         if (error) throw error;
-        redirectTo(getAdminDestination(data.user) ?? returnTo);
+        redirectTo(getAdminDestination(data.user) ?? "/home");
         return;
       }
 

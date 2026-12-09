@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       }
 
       return NextResponse.redirect(
-        new URL(getAdminDestination(user) ?? nextPath, origin)
+        new URL(getAdminDestination(user) ?? "/home", origin)
       );
     }
   }
