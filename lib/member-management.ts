@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { TABLES } from "@/tableNames";
 
 export interface BlockMemebersParams {
   userId: string;
@@ -71,16 +72,13 @@ export async function permanentlyDeleteMembers({
 
   await assertAuthenticatedUser(userId);
 
-  const idList = `(${ids.join(",")})`;
   const { data, error } = await supabase
-    .from("links")
+    .from(TABLES.PROFILES)
     .update({ deleted: true })
     .eq("block", true)
     .eq("deleted", false)
-    .or(
-      `and(user_id.eq.${userId},link_user_id.in.${idList}),and(link_user_id.eq.${userId},user_id.in.${idList})`
-    )
-    .select("user_id, link_user_id");
+    .in("user_id", ids)
+    .select("user_id");
 
   if (error) {
     console.error("Could not permanently delete blocked members:", error);
@@ -88,13 +86,7 @@ export async function permanentlyDeleteMembers({
   }
 
   const updatedMemberIds = new Set(
-    (data ?? []).map((link) =>
-      (
-        link.user_id.toLowerCase() === userId.toLowerCase()
-          ? link.link_user_id
-          : link.user_id
-      ).toLowerCase()
-    )
+    (data ?? []).map(({ user_id }) => user_id.toLowerCase())
   );
   const missingIds = ids.filter((id) => !updatedMemberIds.has(id));
   if (missingIds.length > 0) {

@@ -4,8 +4,10 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useOptimistic,
   useRef,
   useState,
+  startTransition,
 } from "react";
 import { useRouter } from "next/navigation";
 import { WifiOff } from "lucide-react";
@@ -72,6 +74,47 @@ const LIVE_MESSAGE_ERROR =
 interface ChatActivity {
   lastMessageAt: string;
   preview: string;
+}
+
+interface MemberCollections {
+  members: Member[];
+  blockedMembers: Member[];
+}
+
+type MemberCollectionAction =
+  | { type: "block"; memberIds: string[] }
+  | { type: "delete"; memberIds: string[] };
+
+function updateMemberCollections(
+  current: MemberCollections,
+  action: MemberCollectionAction
+): MemberCollections {
+  const memberIds = new Set(action.memberIds);
+
+  if (action.type === "delete") {
+    return {
+      ...current,
+      blockedMembers: current.blockedMembers.filter(
+        (member) => !memberIds.has(member.user_id)
+      ),
+    };
+  }
+
+  const newlyBlocked = current.members
+    .filter((member) => memberIds.has(member.user_id))
+    .map((member) => ({ ...member, block: true, deleted: false }));
+
+  return {
+    members: current.members.filter(
+      (member) => !memberIds.has(member.user_id)
+    ),
+    blockedMembers: [
+      ...current.blockedMembers.filter(
+        (member) => !memberIds.has(member.user_id)
+      ),
+      ...newlyBlocked,
+    ],
+  };
 }
 
 function toChatActivity(message: Message): ChatActivity {
@@ -189,6 +232,14 @@ export default function HomePage({
   const [blockedMembers, setBlockedMembers] = useState(() =>
     initialMembers.filter(isBlockedMember)
   );
+  const memberCollections = useMemo(
+    () => ({ members, blockedMembers }),
+    [members, blockedMembers]
+  );
+  const [optimisticMemberCollections, updateOptimisticMemberCollections] =
+    useOptimistic(memberCollections, updateMemberCollections);
+  const visibleMembers = optimisticMemberCollections.members;
+  const visibleBlockedMembers = optimisticMemberCollections.blockedMembers;
   const [groups, setGroups] = useState(initialGroups);
   const [currentUser, setCurrentUser] = useState(initialCurrentUser);
   const [groupMemberIdsById, setGroupMemberIdsById] = useState<
@@ -227,12 +278,12 @@ export default function HomePage({
     }
   }, [loadMemberData]);
   const memberUserIds = useMemo(
-    () => members.map((member) => member.user_id),
-    [members]
+    () => visibleMembers.map((member) => member.user_id),
+    [visibleMembers]
   );
   const blockedMemberUserIds = useMemo(
-    () => blockedMembers.map((member) => member.user_id),
-    [blockedMembers]
+    () => visibleBlockedMembers.map((member) => member.user_id),
+    [visibleBlockedMembers]
   );
   const groupIds = useMemo(() => groups.map((group) => group.id), [groups]);
   const groupMemberUserIds = useMemo(
@@ -278,7 +329,7 @@ export default function HomePage({
 
   const chats: ChatListItem[] = useMemo(
     () => {
-      const memberChats: ChatListItem[] = members.map((member) => {
+      const memberChats: ChatListItem[] = visibleMembers.map((member) => {
         const unread = unreadSummaries[member.user_id];
         const activity = latestActivity(
           chatActivity[member.user_id],
@@ -367,7 +418,7 @@ export default function HomePage({
       });
     },
     [
-      members,
+      visibleMembers,
       groups,
       groupMemberIdsById,
       authenticatedUserId,
@@ -384,7 +435,7 @@ export default function HomePage({
   );
   const blockedChats: ChatListItem[] = useMemo(
     () =>
-      blockedMembers.map((member) => {
+      visibleBlockedMembers.map((member) => {
         const unread = unreadSummaries[member.user_id];
         const activity = latestActivity(
           chatActivity[member.user_id],
@@ -411,7 +462,7 @@ export default function HomePage({
         };
       }),
     [
-      blockedMembers,
+      visibleBlockedMembers,
       unreadSummaries,
       chatActivity,
       presence.onlineUserIds,
@@ -689,7 +740,7 @@ export default function HomePage({
             const group = groups.find(
               (candidate) => candidate.id === incomingConversationId
             );
-            const member = members.find(
+            const member = visibleMembers.find(
               (candidate) => candidate.user_id === incomingMessage.sender_id
             );
             const targetChatId = group?.id ?? incomingMessage.sender_id;
@@ -796,7 +847,7 @@ export default function HomePage({
     preferences.desktopNotifications,
     preferences.soundNotifications,
     groups,
-    members,
+    visibleMembers,
     selectedChatId,
   ]);
 
@@ -1383,11 +1434,33 @@ export default function HomePage({
       throw new Error("Choose one or more active members to block.");
     }
 
-    await blockMemebers({
-      userId: authenticatedUserId,
-      memberIds: ids,
+    const newlyBlocked = members
+      .filter((member) => ids.includes(member.user_id))
+      .map((member) => ({ ...member, block: true, deleted: false }));
+
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        updateOptimisticMemberCollections({ type: "block", memberIds: ids });
+        try {
+          await blockMemebers({
+            userId: authenticatedUserId,
+            memberIds: ids,
+          });
+          setMembers((current) =>
+            current.filter((member) => !ids.includes(member.user_id))
+          );
+          setBlockedMembers((current) => [
+            ...current.filter((member) => !ids.includes(member.user_id)),
+            ...newlyBlocked,
+          ]);
+          await refreshMemberData();
+          resolve();
+        } catch (error) {
+          await refreshMemberData();
+          reject(error);
+        }
+      });
     });
-    await loadMemberData();
   };
 
   const handlePermanentlyDeleteMembers = async (memberIds: string[]) => {
@@ -1401,24 +1474,25 @@ export default function HomePage({
       throw new Error("Choose one or more blocked members to delete.");
     }
 
-    try {
-      await permanentlyDeleteMembers({
-        userId: authenticatedUserId,
-        memberIds: ids,
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        updateOptimisticMemberCollections({ type: "delete", memberIds: ids });
+        try {
+          await permanentlyDeleteMembers({
+            userId: authenticatedUserId,
+            memberIds: ids,
+          });
+          setBlockedMembers((current) =>
+            current.filter((member) => !ids.includes(member.user_id))
+          );
+          await refreshMemberData();
+          resolve();
+        } catch (error) {
+          await refreshMemberData();
+          reject(error);
+        }
       });
-    } catch (error) {
-      try {
-        await loadMemberData();
-      } catch (refreshError) {
-        console.error(
-          "Could not reload members after a failed permanent deletion:",
-          refreshError
-        );
-      }
-      throw error;
-    }
-
-    await loadMemberData();
+    });
   };
 
   const handleUpdateProfile = async (
@@ -1700,8 +1774,8 @@ export default function HomePage({
         >
           <RightPanel
             currentUser={currentUser}
-            members={members}
-            blockedMembers={blockedMembers}
+            members={visibleMembers}
+            blockedMembers={visibleBlockedMembers}
             groupMemberIds={
               selectedChat?.kind === "group"
                 ? groupMemberIdsById[selectedChat.id]

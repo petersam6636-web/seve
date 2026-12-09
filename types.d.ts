@@ -89,6 +89,8 @@ export interface CreateGroupParams {
 }
 
 interface ProfileRow extends Member {
+  block: boolean;
+  deleted: boolean;
   email: string;
   full_name: string;
   phone_number: string | null;
@@ -120,6 +122,8 @@ export type Database = {
           phone_number?: string | null;
           profile_image?: string | null;
           full_name: string;
+          block?: boolean;
+          deleted?: boolean;
           created_at?: string;
           updated_at?: string;
         },
@@ -130,6 +134,8 @@ export type Database = {
           phone_number?: string | null;
           profile_image?: string | null;
           full_name?: string;
+          block?: boolean;
+          deleted?: boolean;
           created_at?: string;
           updated_at?: string;
         }
