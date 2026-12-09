@@ -39,7 +39,6 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
-import Loading from "./Loading";
 import { playSentSound } from "@/components/PlaySound";
 import StatusPage from "@/components/status/StatusPage";
 import type {
@@ -3359,10 +3358,26 @@ export default function RightPanel({
           </div>
 
           {isLoadingMessages ? (
-            <Loading
-              label={`Loading conversation with ${chat?.title ?? "chat"}...`}
-              className="py-8"
-            />
+            <div
+              role="status"
+              aria-label={`Loading conversation with ${chat?.title ?? "chat"}`}
+              className="space-y-5 py-4"
+            >
+              {[0, 1, 2, 3].map((item) => (
+                <div
+                  key={item}
+                  className={`flex ${
+                    item % 2 === 0 ? "justify-start" : "justify-end"
+                  }`}
+                >
+                  <div
+                    className={`h-16 w-52 animate-pulse rounded-2xl ${
+                      isDark ? "bg-[#151225]" : "bg-slate-200"
+                    }`}
+                  />
+                </div>
+              ))}
+            </div>
           ) : messagesError && optimisticMessages.length === 0 ? (
             <div
               role="alert"
