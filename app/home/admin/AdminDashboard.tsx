@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
@@ -83,8 +84,9 @@ export default function AdminDashboard({
   }, [authenticatedUserId]);
 
   useEffect(() => {
-    setTheme(getThemeSnapshot());
-    return subscribeToTheme(setTheme);
+    const syncTheme = () => setTheme(getThemeSnapshot());
+    syncTheme();
+    return subscribeToTheme(syncTheme);
   }, []);
 
   useEffect(() => {
@@ -111,14 +113,15 @@ export default function AdminDashboard({
   const handleSignOut = async () => {
     setIsSigningOut(true);
     setSignOutError(null);
-    const { error } = await supabase.auth.signOut();
-    if (error) {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      router.replace("/register");
+    } catch (error) {
       console.error("Could not sign out from the admin dashboard:", error);
-      setSignOutError(error.message);
+      setSignOutError(errorText(error));
       setIsSigningOut(false);
-      return;
     }
-    router.replace("/register");
   };
 
   const isDark = theme === "dark";
@@ -188,7 +191,7 @@ export default function AdminDashboard({
         }`}
       >
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <a
+          <Link
             href="/home/admin"
             className="flex items-center gap-3 text-inherit no-underline"
           >
@@ -203,7 +206,7 @@ export default function AdminDashboard({
                 Platform overview
               </span>
             </span>
-          </a>
+          </Link>
           <nav aria-label="Admin dashboard sections" className="hidden items-center gap-1 md:flex">
             {([
               ["home", "Overview"],
@@ -237,6 +240,14 @@ export default function AdminDashboard({
       </header>
 
       <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+        {dashboardError && activeTab !== "home" && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200"
+          >
+            Could not load dashboard data: {dashboardError}
+          </div>
+        )}
         {activeTab === "home" && (
           <>
             <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#9333EA] px-6 py-8 text-white shadow-xl shadow-violet-900/10 sm:px-9 sm:py-10">

@@ -550,25 +550,25 @@ export default function HomePage({
           latestAnnouncement?.content?.trim() ||
           (latestAnnouncement?.attachments.length
             ? "Photo or attachment"
-            : "Messages from ServeNext"),
+            : adminMessagesError || "Messages from ServeNext"),
         unreadCount: adminMessageReads.filter((message) => !message.is_read)
           .length,
         lastMessageAt: latestAnnouncement?.created_at ?? null,
       };
 
       return [...memberChats, ...groupChats, announcementChat].sort(
-        (left, right) => {
-        const leftHasUnread = (left.unreadCount ?? 0) > 0;
-        const rightHasUnread = (right.unreadCount ?? 0) > 0;
-        if (leftHasUnread !== rightHasUnread) {
-          return leftHasUnread ? -1 : 1;
-        }
+          (left, right) => {
+            const leftHasUnread = (left.unreadCount ?? 0) > 0;
+            const rightHasUnread = (right.unreadCount ?? 0) > 0;
+            if (leftHasUnread !== rightHasUnread) {
+              return leftHasUnread ? -1 : 1;
+            }
 
-        const activityDifference =
-          new Date(right.lastMessageAt ?? 0).getTime() -
-          new Date(left.lastMessageAt ?? 0).getTime();
-        if (activityDifference !== 0) return activityDifference;
-        return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
+            const activityDifference =
+              new Date(right.lastMessageAt ?? 0).getTime() -
+              new Date(left.lastMessageAt ?? 0).getTime();
+            if (activityDifference !== 0) return activityDifference;
+            return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
           }
       );
     },
@@ -585,6 +585,7 @@ export default function HomePage({
       unreadSummaries,
       chatActivity,
       adminMessageReads,
+      adminMessagesError,
       presence.onlineUserIds,
       presence.lastSeenByUserId,
     ]
@@ -807,7 +808,16 @@ export default function HomePage({
     void getAdminMessages(authenticatedUserId)
       .then((messagesForUser) => {
         if (active) {
-          setAdminMessageReads(messagesForUser);
+          setAdminMessageReads((current) => {
+            const alreadyReadIds = new Set(
+              current.filter((message) => message.is_read).map(({ id }) => id)
+            );
+            return messagesForUser.map((message) =>
+              alreadyReadIds.has(message.id)
+                ? { ...message, is_read: true }
+                : message
+            );
+          });
           setAdminMessagesError(null);
         }
       })
