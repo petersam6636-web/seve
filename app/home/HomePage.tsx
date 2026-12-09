@@ -792,21 +792,6 @@ export default function HomePage({
     []
   );
 
-  const replaceChatActivity = useCallback(
-    (chatId: string, message: Message | undefined) => {
-      setChatActivity((current) => {
-        const next = { ...current };
-        if (message) {
-          next[chatId] = toChatActivity(message);
-        } else {
-          delete next[chatId];
-        }
-        return next;
-      });
-    },
-    []
-  );
-
   useEffect(() => {
     let active = true;
 
@@ -1223,11 +1208,27 @@ export default function HomePage({
       mode
     );
 
-    const remainingMessages = messages.filter(
-      (message) => message.id !== messageId
+    setMessages((current) =>
+      current.filter((message) => message.id !== messageId)
     );
-    setMessages(remainingMessages);
-    replaceChatActivity(chatId, mostRecentMessage(remainingMessages));
+
+    void getRecentConversationSummaries(authenticatedUserId)
+      .then((summaries) => {
+        setChatActivity((current) => {
+          const next = { ...current };
+          if (summaries[chatId]) {
+            next[chatId] = summaries[chatId];
+          } else {
+            delete next[chatId];
+          }
+          return next;
+        });
+        setActivityError(null);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not refresh chat activity after deletion:", error);
+        setActivityError(error instanceof Error ? error.message : String(error));
+      });
 
     void getUnreadConversationSummaries(authenticatedUserId)
       .then((summaries) => {

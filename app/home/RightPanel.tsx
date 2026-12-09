@@ -4,6 +4,7 @@ import {
   startTransition,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useOptimistic,
   useRef,
   useState,
@@ -156,21 +157,37 @@ type OptimisticMessageAction =
   | { type: "add"; message: ChatMessageItem }
   | { type: "remove"; messageId: string };
 
+interface OptimisticMessagesState {
+  conversationId: string | null;
+  messages: ChatMessageItem[];
+}
+
 function updateOptimisticMessages(
-  current: ChatMessageItem[],
+  current: OptimisticMessagesState,
   action: OptimisticMessageAction
-): ChatMessageItem[] {
+): OptimisticMessagesState {
   if (action.type === "remove") {
-    return current.filter((message) => message.id !== action.messageId);
+    return {
+      ...current,
+      messages: current.messages.filter(
+        (message) => message.id !== action.messageId
+      ),
+    };
   }
-  if (current.some((message) => message.id === action.message.id)) {
+  if (
+    current.conversationId !== action.message.conversation_id ||
+    current.messages.some((message) => message.id === action.message.id)
+  ) {
     return current;
   }
-  return [...current, action.message].sort(
-    (left, right) =>
-      new Date(left.created_at).getTime() -
-      new Date(right.created_at).getTime()
-  );
+  return {
+    ...current,
+    messages: [...current.messages, action.message].sort(
+      (left, right) =>
+        new Date(left.created_at).getTime() -
+        new Date(right.created_at).getTime()
+    ),
+  };
 }
 
 function getInitials(name: string): string {
@@ -479,10 +496,15 @@ export default function RightPanel({
   onOverlayVisibilityChange,
 }: RightPanelProps) {
   const isDark = theme === "dark";
-  const [optimisticMessages, addOptimisticMessage] = useOptimistic(
-    messages,
+  const optimisticBase = useMemo(
+    () => ({ conversationId: chat?.id ?? null, messages }),
+    [chat?.id, messages]
+  );
+  const [optimisticMessageState, addOptimisticMessage] = useOptimistic(
+    optimisticBase,
     updateOptimisticMessages
   );
+  const optimisticMessages = optimisticMessageState.messages;
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
