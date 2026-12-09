@@ -1273,9 +1273,19 @@ export default function HomePage({
         userId: authenticatedUserId,
         memberIds: ids,
       });
-    } finally {
-      await loadMemberData();
+    } catch (error) {
+      try {
+        await loadMemberData();
+      } catch (refreshError) {
+        console.error(
+          "Could not reload members after a failed permanent deletion:",
+          refreshError
+        );
+      }
+      throw error;
     }
+
+    await loadMemberData();
   };
 
   const handleUpdateProfile = async (
@@ -1536,6 +1546,7 @@ export default function HomePage({
               activityError === LIVE_CHAT_LIST_ERROR ? null : activityError
             }
             onSelectChat={handleSelectChat}
+            onBlockMembers={handleBlockMembers}
             onNewGroup={() => setActiveView("create-group")}
             onOpenSettings={handleOpenSettings}
             onOpenUpdate={handleOpenUpdate}
@@ -1557,6 +1568,7 @@ export default function HomePage({
           <RightPanel
             currentUser={currentUser}
             members={members}
+            blockedMembers={blockedMembers}
             groupMemberIds={
               selectedChat?.kind === "group"
                 ? groupMemberIdsById[selectedChat.id]
@@ -1590,6 +1602,8 @@ export default function HomePage({
             ownPresenceError={presence.ownStatusError}
             presenceNow={presence.now}
             onBack={handleBack}
+            onSelectMemberChat={handleSelectChat}
+            onPermanentlyDeleteMembers={handlePermanentlyDeleteMembers}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
             onForwardMessages={handleForwardMessages}

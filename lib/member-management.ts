@@ -75,6 +75,8 @@ export async function permanentlyDeleteMembers({
   const { data, error } = await supabase
     .from("links")
     .update({ deleted: true })
+    .eq("block", true)
+    .eq("deleted", false)
     .or(
       `and(user_id.eq.${userId},link_user_id.in.${idList}),and(link_user_id.eq.${userId},user_id.in.${idList})`
     )
@@ -87,7 +89,11 @@ export async function permanentlyDeleteMembers({
 
   const updatedMemberIds = new Set(
     (data ?? []).map((link) =>
-      link.user_id === userId ? link.link_user_id : link.user_id
+      (
+        link.user_id.toLowerCase() === userId.toLowerCase()
+          ? link.link_user_id
+          : link.user_id
+      ).toLowerCase()
     )
   );
   const missingIds = ids.filter((id) => !updatedMemberIds.has(id));

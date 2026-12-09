@@ -88,7 +88,11 @@ export function parseGetMembersResult(value: unknown): GetMembersResult {
     );
   }
 
-  const members = response.members.filter(isMember);
+  const members = response.members.filter(isMember).map((member) => ({
+    ...member,
+    block: member.block === true,
+    deleted: member.deleted === true,
+  }));
   const groups = response.groups.filter(isConversationGroup);
   return {
     members,

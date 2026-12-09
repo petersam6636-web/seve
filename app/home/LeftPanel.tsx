@@ -233,7 +233,7 @@ export default function LeftPanel({
     if (!isSelectingMembers && !isBlockConfirmationOpen) return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || isBlockingMembers) return;
       if (isBlockConfirmationOpen) {
         setIsBlockConfirmationOpen(false);
         setBlockMembersError(null);
@@ -249,7 +249,7 @@ export default function LeftPanel({
 
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [isBlockConfirmationOpen, isSelectingMembers]);
+  }, [isBlockConfirmationOpen, isBlockingMembers, isSelectingMembers]);
 
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
@@ -853,7 +853,11 @@ export default function LeftPanel({
                         if (isSelectingMembers) cancelMemberSelection();
                         onSelectChat(chat.id);
                       }}
-                      aria-pressed={active}
+                      aria-pressed={
+                        isSelectingMembers && chat.kind === "member"
+                          ? selectedMemberIds.includes(chat.id)
+                          : active
+                      }
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="flex items-center justify-between gap-2">

@@ -57,6 +57,8 @@ interface RightPanelProps {
 
   members: Member[];
 
+  blockedMembers?: Member[];
+
   groupMemberIds?: string[];
 
   groupMembersError?: string | null;
@@ -90,6 +92,10 @@ interface RightPanelProps {
   notificationError?: string | null;
 
   onBack: () => void;
+
+  onSelectMemberChat?: (memberId: string) => void;
+
+  onPermanentlyDeleteMembers?: (memberIds: string[]) => Promise<void>;
 
   onSendMessage?: (
     recipientUserId: string,
@@ -465,6 +471,7 @@ function PreferenceRow({
 export default function RightPanel({
   currentUser,
   members,
+  blockedMembers = [],
   groupMemberIds,
   groupMembersError,
   chat,
@@ -482,6 +489,8 @@ export default function RightPanel({
   isConversationReady = false,
   notificationError,
   onBack,
+  onSelectMemberChat,
+  onPermanentlyDeleteMembers,
   onSendMessage,
   onDeleteMessage,
   onForwardMessages,
@@ -561,6 +570,13 @@ export default function RightPanel({
     offsetY: number;
   } | null>(null);
   const [isGroupInfoOpen, setIsGroupInfoOpen] = useState(false);
+  const [pendingPermanentMemberDeleteIds, setPendingPermanentMemberDeleteIds] =
+    useState<string[]>([]);
+  const [isDeletingBlockedMembers, setIsDeletingBlockedMembers] =
+    useState(false);
+  const [blockedMembersError, setBlockedMembersError] = useState<string | null>(
+    null
+  );
   const [showAddGroupMembers, setShowAddGroupMembers] = useState(false);
   const [isAddingGroupMembers, setIsAddingGroupMembers] = useState(false);
   const [selectedNewGroupMembers, setSelectedNewGroupMembers] = useState<string[]>([]);
@@ -591,7 +607,10 @@ export default function RightPanel({
   useEffect(() => {
     const settingsOverlayOpen =
       view === "settings" &&
-      (isProfileEditorOpen || Boolean(profileCropSource) || Boolean(expandedPhoto));
+      (isProfileEditorOpen ||
+        Boolean(profileCropSource) ||
+        Boolean(expandedPhoto) ||
+        pendingPermanentMemberDeleteIds.length > 0);
     onOverlayVisibilityChange?.(
       settingsOverlayOpen || isStatusOverlayOpen || isForwardDialogOpen
     );
@@ -601,6 +620,7 @@ export default function RightPanel({
     isStatusOverlayOpen,
     isForwardDialogOpen,
     isSelectingForwardMessages,
+    pendingPermanentMemberDeleteIds.length,
     onOverlayVisibilityChange,
     profileCropSource,
     view,
@@ -670,6 +690,7 @@ export default function RightPanel({
       !isGroupInfoOpen &&
       !isForwardDialogOpen &&
       !isSelectingForwardMessages &&
+      pendingPermanentMemberDeleteIds.length === 0 &&
       !profileCropSource &&
       !expandedPhoto
     ) {
@@ -686,6 +707,9 @@ export default function RightPanel({
         setShowAddGroupMembers(false);
         setSelectedNewGroupMembers([]);
         setGroupActionError(null);
+      } else if (pendingPermanentMemberDeleteIds.length > 0) {
+        setPendingPermanentMemberDeleteIds([]);
+        setBlockedMembersError(null);
       } else if (isForwardDialogOpen) {
         setIsForwardDialogOpen(false);
       } else if (isSelectingForwardMessages) {
@@ -707,6 +731,7 @@ export default function RightPanel({
     isGroupInfoOpen,
     isForwardDialogOpen,
     isProfileEditorOpen,
+    pendingPermanentMemberDeleteIds,
     profileCropSource,
     expandedPhoto,
     selectedProfileId,
@@ -968,6 +993,32 @@ export default function RightPanel({
       "permanently"
     );
     if (deleted) setPendingPermanentDeleteId(null);
+  };
+
+  const confirmPermanentMemberDelete = async () => {
+    if (
+      !onPermanentlyDeleteMembers ||
+      pendingPermanentMemberDeleteIds.length === 0 ||
+      isDeletingBlockedMembers
+    ) {
+      return;
+    }
+
+    setIsDeletingBlockedMembers(true);
+    setBlockedMembersError(null);
+    try {
+      await onPermanentlyDeleteMembers(pendingPermanentMemberDeleteIds);
+      setPendingPermanentMemberDeleteIds([]);
+    } catch (error) {
+      console.error("Could not permanently delete blocked members:", error);
+      setBlockedMembersError(
+        error instanceof Error
+          ? error.message
+          : "The blocked members could not be permanently deleted."
+      );
+    } finally {
+      setIsDeletingBlockedMembers(false);
+    }
   };
 
   const closeMessageActions = () => {
@@ -2028,6 +2079,104 @@ export default function RightPanel({
               </div>
             </section>
 
+            {/* BLOCKED MEMBERS */}
+
+            <section>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold">Blocked members</h3>
+                  <p className={`mt-1 text-xs ${subtleText}`}>
+                    Hidden from your main conversation list.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                    isDark
+                      ? "bg-[#201A35] text-[#C4B5FD]"
+                      : "bg-[#F1EDFA] text-[#6D28D9]"
+                  }`}
+                >
+                  {blockedMembers.length}
+                </span>
+              </div>
+
+              <div
+                className={`divide-y overflow-hidden rounded-2xl border ${
+                  isDark
+                    ? "divide-[#302844] border-[#302844] bg-[#151225]"
+                    : "divide-[#E8E2F0] border-[#E8E2F0] bg-white"
+                }`}
+              >
+                {blockedMembers.length === 0 ? (
+                  <p className={`p-5 text-sm ${subtleText}`}>
+                    You have no blocked members.
+                  </p>
+                ) : (
+                  blockedMembers.map((member) => {
+                    const name =
+                      member.full_name?.trim() || member.email || "Member";
+                    return (
+                      <div
+                        key={member.user_id}
+                        className="flex items-center gap-3 p-4"
+                      >
+                        <Avatar
+                          name={name}
+                          url={member.profile_image ?? null}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">
+                            {name}
+                          </p>
+                          {member.email && (
+                            <p className={`mt-0.5 truncate text-xs ${subtleText}`}>
+                              {member.email}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!onSelectMemberChat}
+                          onClick={() =>
+                            onSelectMemberChat?.(member.user_id)
+                          }
+                          aria-label={`Open chat with ${name}`}
+                          title="Open chat"
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isDark
+                              ? "text-[#C4B5FD] hover:bg-white/[0.07]"
+                              : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                          }`}
+                        >
+                          <MessageCircle size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!onPermanentlyDeleteMembers}
+                          onClick={() => {
+                            setBlockedMembersError(null);
+                            setPendingPermanentMemberDeleteIds([
+                              member.user_id,
+                            ]);
+                          }}
+                          aria-label={`Permanently delete ${name}`}
+                          title="Permanently delete member"
+                          className="flex size-9 shrink-0 items-center justify-center rounded-full text-red-600 transition hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              {blockedMembersError && pendingPermanentMemberDeleteIds.length === 0 && (
+                <p className="mt-3 text-sm text-red-600 dark:text-red-300" role="alert">
+                  {blockedMembersError}
+                </p>
+              )}
+            </section>
+
             {/* SECURITY INFORMATION */}
 
             <section
@@ -2101,6 +2250,86 @@ export default function RightPanel({
             </section>
           </div>
         </div>
+        {pendingPermanentMemberDeleteIds.length > 0 && (
+          <div
+            className="fixed inset-0 z-[140] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            onClick={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                !isDeletingBlockedMembers
+              ) {
+                setPendingPermanentMemberDeleteIds([]);
+                setBlockedMembersError(null);
+              }
+            }}
+          >
+            <section
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="permanent-member-delete-title"
+              aria-describedby="permanent-member-delete-description"
+              className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
+                isDark
+                  ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                  : "border-[#E8E2F0] bg-white text-[#191329]"
+              }`}
+            >
+              <h2
+                id="permanent-member-delete-title"
+                className="text-base font-bold"
+              >
+                Permanently delete{" "}
+                {pendingPermanentMemberDeleteIds.length === 1
+                  ? "this member"
+                  : "these members"}
+                ?
+              </h2>
+              <p
+                id="permanent-member-delete-description"
+                className={`mt-2 text-sm leading-6 ${subtleText}`}
+              >
+                This marks the blocked member links for permanent deletion.
+                They will disappear from this list and be removed by the
+                cleanup job.
+              </p>
+              {blockedMembersError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200"
+                >
+                  {blockedMembersError}
+                </p>
+              )}
+              <div className="mt-5 flex justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={isDeletingBlockedMembers}
+                  onClick={() => {
+                    setPendingPermanentMemberDeleteIds([]);
+                    setBlockedMembersError(null);
+                  }}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                    isDark
+                      ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                      : "text-[#706B80] hover:bg-[#F1EDFA]"
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingBlockedMembers || !onPermanentlyDeleteMembers}
+                  onClick={() => void confirmPermanentMemberDelete()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDeletingBlockedMembers
+                    ? "Deleting..."
+                    : "Delete permanently"}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {expandedPhoto && (
           <PhotoPreview
             photo={expandedPhoto}
