@@ -113,7 +113,7 @@ export default function RegisterPage() {
       if (error) throw error;
 
       if (data.session) {
-        redirectTo(getAdminDestination(data.session.user) ?? returnTo);
+        redirectTo(getAdminDestination(data.session.user) ?? "/home");
         return;
       }
 
