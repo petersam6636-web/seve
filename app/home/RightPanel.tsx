@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  startTransition,
   useEffect,
   useLayoutEffect,
+  useOptimistic,
   useRef,
   useState,
   type FormEvent,
@@ -148,6 +150,27 @@ interface MessageMenuPosition {
   top: number;
   left: number;
   maxHeight: number;
+}
+
+type OptimisticMessageAction =
+  | { type: "add"; message: ChatMessageItem }
+  | { type: "remove"; messageId: string };
+
+function updateOptimisticMessages(
+  current: ChatMessageItem[],
+  action: OptimisticMessageAction
+): ChatMessageItem[] {
+  if (action.type === "remove") {
+    return current.filter((message) => message.id !== action.messageId);
+  }
+  if (current.some((message) => message.id === action.message.id)) {
+    return current;
+  }
+  return [...current, action.message].sort(
+    (left, right) =>
+      new Date(left.created_at).getTime() -
+      new Date(right.created_at).getTime()
+  );
 }
 
 function getInitials(name: string): string {
@@ -444,6 +467,7 @@ export default function RightPanel({
   onBack,
   onSendMessage,
   onDeleteMessage,
+  onForwardMessages,
   onCreateGroup,
   onAddGroupMembers,
   onUpdateProfile,
@@ -455,6 +479,10 @@ export default function RightPanel({
   onOverlayVisibilityChange,
 }: RightPanelProps) {
   const isDark = theme === "dark";
+  const [optimisticMessages, addOptimisticMessage] = useOptimistic(
+    messages,
+    updateOptimisticMessages
+  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -663,7 +691,7 @@ export default function RightPanel({
       behavior: "smooth",
       block: "end",
     });
-  }, [messages.length, view]);
+  }, [optimisticMessages.length, view]);
 
   useEffect(() => {
     setInviteUrl(
@@ -868,34 +896,41 @@ export default function RightPanel({
     }
   };
 
-  const deleteMessage = async (
+  const deleteMessage = (
     messageId: string,
     mode: "for-me" | "permanently"
   ): Promise<boolean> => {
-    if (!chat || !onDeleteMessage || deletingMessageId) return false;
+    if (!chat || !onDeleteMessage || deletingMessageId) {
+      return Promise.resolve(false);
+    }
 
     setDeletingMessageId(messageId);
     setMessageActionError(null);
 
-    try {
-      await onDeleteMessage(chat.id, messageId, mode);
-      if (messageMenuTimer.current !== null) {
-        window.clearTimeout(messageMenuTimer.current);
-        messageMenuTimer.current = null;
-      }
-      setContextMenuMessageId(null);
-      setMessageMenuAnchor(null);
-      setMessageMenuPosition(null);
-      return true;
-    } catch (error) {
-      console.error("Could not delete the message:", error);
-      setMessageActionError(
-        error instanceof Error ? error.message : String(error)
-      );
-      return false;
-    } finally {
-      setDeletingMessageId(null);
-    }
+    return new Promise<boolean>((resolve) => {
+      startTransition(async () => {
+        addOptimisticMessage({ type: "remove", messageId });
+        try {
+          await onDeleteMessage(chat.id, messageId, mode);
+          if (messageMenuTimer.current !== null) {
+            window.clearTimeout(messageMenuTimer.current);
+            messageMenuTimer.current = null;
+          }
+          setContextMenuMessageId(null);
+          setMessageMenuAnchor(null);
+          setMessageMenuPosition(null);
+          resolve(true);
+        } catch (error) {
+          console.error("Could not delete the message:", error);
+          setMessageActionError(
+            error instanceof Error ? error.message : String(error)
+          );
+          resolve(false);
+        } finally {
+          setDeletingMessageId(null);
+        }
+      });
+    });
   };
 
   const confirmPermanentDelete = async () => {
@@ -2611,7 +2646,7 @@ export default function RightPanel({
             </button>
           </div>
         )}
-        {messagesError && messages.length > 0 && (
+        {messagesError && optimisticMessages.length > 0 && (
           <div
             role="alert"
             className="mx-auto mb-4 max-w-4xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
@@ -2653,7 +2688,7 @@ export default function RightPanel({
                 </div>
               ))}
             </div>
-          ) : messagesError && messages.length === 0 ? (
+          ) : messagesError && optimisticMessages.length === 0 ? (
             <div
               role="alert"
               className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
@@ -2663,7 +2698,7 @@ export default function RightPanel({
                 {messagesError}
               </p>
             </div>
-          ) : messages.length === 0 ? (
+          ) : optimisticMessages.length === 0 ? (
             <div className="flex flex-col items-center py-16 text-center">
               <div
                 className={`flex h-14 w-14 items-center justify-center rounded-2xl ${
@@ -2686,7 +2721,7 @@ export default function RightPanel({
               </p>
             </div>
           ) : (
-            messages.map((message) => {
+            optimisticMessages.map((message) => {
               const isMine =
                 message.sender_id === currentUser.id;
 
@@ -2925,9 +2960,9 @@ export default function RightPanel({
                         }`}
                       >
                         <span className="text-[10px]">
-                          {formatMessageTime(
-                            message.created_at
-                          )}
+                          {message.id.startsWith("optimistic-")
+                            ? "Sending…"
+                            : formatMessageTime(message.created_at)}
                         </span>
 
                         {isMine &&
@@ -2966,16 +3001,61 @@ export default function RightPanel({
                 if (!chat || !onSendMessage || isSending) return;
                 setIsSending(true);
                 setSendError(null);
-                try {
-                  await onSendMessage(chat.id, payload);
-                  if (preferences.soundNotifications) {
-                    void playSentSound().catch((error: unknown) => {
-                      console.error("Could not play the sent-message sound:", error);
+                const previewUrls = payload.attachments.map((file) =>
+                  URL.createObjectURL(file)
+                );
+                const now = new Date().toISOString();
+                const optimisticMessage: ChatMessageItem = {
+                  id: `optimistic-${crypto.randomUUID()}`,
+                  conversation_id: chat.id,
+                  sender_id: currentUser.id,
+                  name: currentUser.name,
+                  content: payload.content.trim() || null,
+                  attachments: payload.attachments.map((file, index) => ({
+                    path: `optimistic/${index}/${file.name}`,
+                    name: file.name,
+                    content_type: file.type || "application/octet-stream",
+                    size: file.size,
+                    url: previewUrls[index],
+                  })),
+                  user_delete: false,
+                  link_delete: false,
+                  is_read: false,
+                  created_at: now,
+                  delivery_status: "sent",
+                  sender_name: currentUser.name,
+                };
+
+                return new Promise<void>((resolve, reject) => {
+                  startTransition(async () => {
+                    addOptimisticMessage({
+                      type: "add",
+                      message: optimisticMessage,
                     });
-                  }
-                } finally {
-                  setIsSending(false);
-                }
+                    try {
+                      await onSendMessage(chat.id, payload);
+                      if (preferences.soundNotifications) {
+                        void playSentSound().catch((error: unknown) => {
+                          console.error(
+                            "Could not play the sent-message sound:",
+                            error
+                          );
+                        });
+                      }
+                      resolve();
+                    } catch (error) {
+                      setSendError(
+                        error instanceof Error
+                          ? error.message
+                          : "Your message could not be sent. Please try again."
+                      );
+                      reject(error);
+                    } finally {
+                      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+                      setIsSending(false);
+                    }
+                  });
+                });
               }}
               onSendError={(error) => {
                 setSendError(
