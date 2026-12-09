@@ -38,7 +38,9 @@ function isConversationGroup(value: unknown): value is ConversationGroup {
     (value.group_logo === undefined ||
       typeof value.group_logo === "string" ||
       value.group_logo === null) &&
-    (value.created_at === undefined || typeof value.created_at === "string")
+    (value.created_at === undefined || typeof value.created_at === "string") &&
+    (value.block === undefined || typeof value.block === "boolean") &&
+    (value.deleted === undefined || typeof value.deleted === "boolean")
   );
 }
 
@@ -93,7 +95,11 @@ export function parseGetMembersResult(value: unknown): GetMembersResult {
     block: member.block === true,
     deleted: member.deleted === true,
   }));
-  const groups = response.groups.filter(isConversationGroup);
+  const groups = response.groups.filter(isConversationGroup).map((group) => ({
+    ...group,
+    block: group.block === true,
+    deleted: group.deleted === true,
+  }));
   return {
     members,
     groups,

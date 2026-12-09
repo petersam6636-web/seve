@@ -40,7 +40,11 @@ import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
 import { playSentSound } from "@/components/PlaySound";
 import StatusPage from "@/components/status/StatusPage";
-import type { ForwardMessagesResult, Member } from "@/types";
+import type {
+  ConversationGroup,
+  ForwardMessagesResult,
+  Member,
+} from "@/types";
 import type { UpdatedProfile } from "@/lib/profile-service";
 
 import type {
@@ -58,6 +62,8 @@ interface RightPanelProps {
   members: Member[];
 
   blockedMembers?: Member[];
+
+  blockedGroups?: ConversationGroup[];
 
   groupMemberIds?: string[];
 
@@ -94,6 +100,8 @@ interface RightPanelProps {
   onBack: () => void;
 
   onSelectMemberChat?: (memberId: string) => void;
+
+  onSelectGroupChat?: (groupId: string) => void;
 
   onPermanentlyDeleteMembers?: (memberIds: string[]) => Promise<void>;
 
@@ -475,6 +483,7 @@ export default function RightPanel({
   currentUser,
   members,
   blockedMembers = [],
+  blockedGroups = [],
   groupMemberIds,
   groupMembersError,
   chat,
@@ -493,6 +502,7 @@ export default function RightPanel({
   notificationError,
   onBack,
   onSelectMemberChat,
+  onSelectGroupChat,
   onPermanentlyDeleteMembers,
   onSendMessage,
   onDeleteMessage,
@@ -2268,6 +2278,76 @@ export default function RightPanel({
                   {blockedMembersError}
                 </p>
               )}
+            </section>
+
+            <section>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold">Blocked groups</h3>
+                  <p className={`mt-1 text-xs ${subtleText}`}>
+                    Hidden from your main group list. Other members keep access.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                    isDark
+                      ? "bg-[#201A35] text-[#C4B5FD]"
+                      : "bg-[#F1EDFA] text-[#6D28D9]"
+                  }`}
+                >
+                  {blockedGroups.length}
+                </span>
+              </div>
+
+              <div
+                className={`divide-y overflow-hidden rounded-2xl border ${
+                  isDark
+                    ? "divide-[#302844] border-[#302844] bg-[#151225]"
+                    : "divide-[#E8E2F0] border-[#E8E2F0] bg-white"
+                }`}
+              >
+                {blockedGroups.length === 0 ? (
+                  <p className={`p-5 text-sm ${subtleText}`}>
+                    You have no blocked groups.
+                  </p>
+                ) : (
+                  blockedGroups.map((group) => (
+                    <div
+                      key={group.id}
+                      className="flex items-center gap-3 p-4"
+                    >
+                      <Avatar
+                        name={group.name}
+                        url={group.group_logo ?? null}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">
+                          {group.name}
+                        </p>
+                        {group.description && (
+                          <p className={`mt-0.5 truncate text-xs ${subtleText}`}>
+                            {group.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!onSelectGroupChat}
+                        onClick={() => onSelectGroupChat?.(group.id)}
+                        aria-label={`Open ${group.name} group chat`}
+                        title="Open group chat"
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isDark
+                            ? "text-[#C4B5FD] hover:bg-white/[0.07]"
+                            : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        <MessageCircle size={18} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </section>
 
             {/* SECURITY INFORMATION */}

@@ -14,6 +14,7 @@ import {
   X,
   Trash2,
   Check,
+  Ban,
 } from "lucide-react";
 
 import type {
@@ -40,6 +41,10 @@ interface LeftPanelProps {
   onSelectChat: (chatId: string) => void;
 
   onBlockMembers?: (memberIds: string[]) => Promise<void>;
+
+  onBlockGroups?: (groupIds: string[]) => Promise<void>;
+
+  onDeleteGroups?: (groupIds: string[]) => Promise<void>;
 
   onNewChat?: () => void;
 
@@ -157,10 +162,14 @@ export default function LeftPanel({
     url: string;
     name: string;
   } | null>(null);
-  const [isSelectingMembers, setIsSelectingMembers] = useState(false);
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [selectionKind, setSelectionKind] = useState<"member" | "group" | null>(
+    null
+  );
+  const [selectedEntityIds, setSelectedEntityIds] = useState<string[]>([]);
   const [isBlockConfirmationOpen, setIsBlockConfirmationOpen] = useState(false);
-  const [isBlockingMembers, setIsBlockingMembers] = useState(false);
+  const [isGroupDeleteConfirmationOpen, setIsGroupDeleteConfirmationOpen] =
+    useState(false);
+  const [isApplyingSelection, setIsApplyingSelection] = useState(false);
   const [blockMembersError, setBlockMembersError] = useState<string | null>(null);
   const longPressTimer = useRef<number | null>(null);
   const suppressNextMemberClick = useRef(false);
@@ -226,26 +235,40 @@ export default function LeftPanel({
   }, [expandedPhoto, profileChat]);
 
   useEffect(() => {
-    if (!isSelectingMembers && !isBlockConfirmationOpen) return;
+    if (
+      !selectionKind &&
+      !isBlockConfirmationOpen &&
+      !isGroupDeleteConfirmationOpen
+    ) {
+      return;
+    }
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isBlockingMembers) return;
+      if (event.key !== "Escape" || isApplyingSelection) return;
       if (isBlockConfirmationOpen) {
         setIsBlockConfirmationOpen(false);
+        setBlockMembersError(null);
+      } else if (isGroupDeleteConfirmationOpen) {
+        setIsGroupDeleteConfirmationOpen(false);
         setBlockMembersError(null);
       } else {
         if (longPressTimer.current !== null) {
           window.clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
         }
-        setIsSelectingMembers(false);
-        setSelectedMemberIds([]);
+        setSelectionKind(null);
+        setSelectedEntityIds([]);
       }
     };
 
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [isBlockConfirmationOpen, isBlockingMembers, isSelectingMembers]);
+  }, [
+    isApplyingSelection,
+    isBlockConfirmationOpen,
+    isGroupDeleteConfirmationOpen,
+    selectionKind,
+  ]);
 
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
@@ -289,51 +312,85 @@ export default function LeftPanel({
       }, 250);
     }
   };
-  const startMemberLongPress = (chat: ChatListItem) => {
-    if (chat.kind !== "member" || isSelectingMembers) return;
+  const startChatLongPress = (chat: ChatListItem) => {
+    if (
+      (chat.kind !== "member" && chat.kind !== "group") ||
+      selectionKind
+    ) {
+      return;
+    }
     clearLongPressTimer();
     suppressNextMemberClick.current = false;
     longPressTimer.current = window.setTimeout(() => {
       suppressNextMemberClick.current = true;
-      setIsSelectingMembers(true);
-      setSelectedMemberIds([chat.id]);
+      setSelectionKind(chat.kind);
+      setSelectedEntityIds([chat.id]);
       setBlockMembersError(null);
       longPressTimer.current = null;
     }, 700);
   };
-  const toggleMemberSelection = (memberId: string) => {
-    setSelectedMemberIds((current) =>
-      current.includes(memberId)
-        ? current.filter((id) => id !== memberId)
-        : [...current, memberId]
+  const toggleEntitySelection = (entityId: string) => {
+    setSelectedEntityIds((current) =>
+      current.includes(entityId)
+        ? current.filter((id) => id !== entityId)
+        : [...current, entityId]
     );
   };
   const cancelMemberSelection = () => {
     clearLongPressTimer();
-    setIsSelectingMembers(false);
-    setSelectedMemberIds([]);
+    setSelectionKind(null);
+    setSelectedEntityIds([]);
     setIsBlockConfirmationOpen(false);
+    setIsGroupDeleteConfirmationOpen(false);
     setBlockMembersError(null);
   };
-  const confirmBlockMembers = async () => {
-    if (!onBlockMembers || selectedMemberIds.length === 0 || isBlockingMembers) {
+  const confirmBlockSelection = async () => {
+    const onBlock =
+      selectionKind === "member" ? onBlockMembers : onBlockGroups;
+    if (!onBlock || selectedEntityIds.length === 0 || isApplyingSelection) {
       return;
     }
 
-    setIsBlockingMembers(true);
+    setIsApplyingSelection(true);
     setBlockMembersError(null);
     try {
-      await onBlockMembers(selectedMemberIds);
+      await onBlock(selectedEntityIds);
       cancelMemberSelection();
     } catch (error) {
-      console.error("Could not block selected members:", error);
+      console.error("Could not block selected chats:", error);
       setBlockMembersError(
         error instanceof Error
           ? error.message
-          : "The selected members could not be blocked."
+          : "The selected chats could not be blocked."
       );
     } finally {
-      setIsBlockingMembers(false);
+      setIsApplyingSelection(false);
+    }
+  };
+  const confirmDeleteGroups = async () => {
+    if (
+      !onDeleteGroups ||
+      selectionKind !== "group" ||
+      selectedEntityIds.length === 0 ||
+      isApplyingSelection
+    ) {
+      return;
+    }
+
+    setIsApplyingSelection(true);
+    setBlockMembersError(null);
+    try {
+      await onDeleteGroups(selectedEntityIds);
+      cancelMemberSelection();
+    } catch (error) {
+      console.error("Could not remove selected groups:", error);
+      setBlockMembersError(
+        error instanceof Error
+          ? error.message
+          : "The selected groups could not be removed."
+      );
+    } finally {
+      setIsApplyingSelection(false);
     }
   };
 
@@ -356,7 +413,7 @@ export default function LeftPanel({
       {/* HEADER */}
 
       <div className="px-5 pb-4 pt-5">
-        {isSelectingMembers ? (
+        {selectionKind ? (
           <div className="flex h-12 items-center gap-3">
             <button
               type="button"
@@ -374,25 +431,49 @@ export default function LeftPanel({
               aria-live="polite"
               className="min-w-0 flex-1 truncate text-base font-bold"
             >
-              {selectedMemberIds.length} selected
+              {selectedEntityIds.length}{" "}
+              {selectionKind === "member" ? "members" : "groups"} selected
             </h2>
             <button
               type="button"
               disabled={
-                selectedMemberIds.length === 0 ||
-                !onBlockMembers ||
-                isBlockingMembers
+                selectedEntityIds.length === 0 ||
+                !(selectionKind === "member" ? onBlockMembers : onBlockGroups) ||
+                isApplyingSelection
               }
               onClick={() => {
                 setBlockMembersError(null);
                 setIsBlockConfirmationOpen(true);
               }}
-              aria-label={`Block ${selectedMemberIds.length} selected members`}
-              title="Block selected members"
+              aria-label={`Block ${selectedEntityIds.length} selected ${
+                selectionKind === "member" ? "members" : "groups"
+              }`}
+              title={`Block selected ${
+                selectionKind === "member" ? "members" : "groups"
+              }`}
               className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-white shadow-md shadow-[#7C3AED]/20 transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Trash2 size={18} />
+              <Ban size={18} />
             </button>
+            {selectionKind === "group" && (
+              <button
+                type="button"
+                disabled={
+                  selectedEntityIds.length === 0 ||
+                  !onDeleteGroups ||
+                  isApplyingSelection
+                }
+                onClick={() => {
+                  setBlockMembersError(null);
+                  setIsGroupDeleteConfirmationOpen(true);
+                }}
+                aria-label={`Remove ${selectedEntityIds.length} selected groups`}
+                title="Remove selected groups"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
           </div>
         ) : (
         <div className="flex items-center justify-between">
@@ -718,6 +799,10 @@ export default function LeftPanel({
 
                 const unread = chat.unreadCount ?? 0;
                 const isGroup = chat.kind === "group";
+                const isSelectableChat =
+                  chat.kind === "member" || chat.kind === "group";
+                const isCurrentSelectionKind = selectionKind === chat.kind;
+                const isSelected = selectedEntityIds.includes(chat.id);
 
                 return (
                   <div
@@ -729,18 +814,18 @@ export default function LeftPanel({
                       ) {
                         return;
                       }
-                      startMemberLongPress(chat);
+                      startChatLongPress(chat);
                     }}
                     onPointerUp={clearLongPressTimer}
                     onPointerLeave={clearLongPressTimer}
                     onPointerCancel={clearLongPressTimer}
                     onContextMenu={(event) => {
-                      if (chat.kind === "member") event.preventDefault();
+                      if (isSelectableChat) event.preventDefault();
                     }}
                     className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition ${
-                      isSelectingMembers &&
-                      chat.kind === "member" &&
-                      selectedMemberIds.includes(chat.id)
+                      selectionKind &&
+                      isCurrentSelectionKind &&
+                      isSelected
                         ? isDark
                           ? "border-[#7C3AED]/70 bg-[#7C3AED]/15"
                           : "border-[#7C3AED]/30 bg-[#F8F5FF]"
@@ -753,22 +838,22 @@ export default function LeftPanel({
                             : "border-transparent hover:bg-slate-50"
                     }`}
                   >
-                    {isSelectingMembers && chat.kind === "member" && (
+                    {selectionKind && isCurrentSelectionKind && (
                       <button
                         type="button"
                         role="checkbox"
-                        aria-checked={selectedMemberIds.includes(chat.id)}
+                        aria-checked={isSelected}
                         aria-label={`${
-                          selectedMemberIds.includes(chat.id)
+                          isSelected
                             ? "Deselect"
                             : "Select"
                         } ${chat.title}`}
                         onClick={(event) => {
                           event.stopPropagation();
-                          toggleMemberSelection(chat.id);
+                          toggleEntitySelection(chat.id);
                         }}
                         className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
-                          selectedMemberIds.includes(chat.id)
+                          isSelected
                             ? "border-[#7C3AED] bg-[#7C3AED] text-white"
                             : isDark
                               ? "border-[#655781] text-transparent hover:border-[#A78BFA]"
@@ -789,12 +874,11 @@ export default function LeftPanel({
                           suppressNextMemberClick.current = false;
                           return;
                         }
-                        if (
-                          isSelectingMembers &&
-                          chat.kind === "member"
-                        ) {
+                        if (selectionKind) {
                           event.preventDefault();
-                          toggleMemberSelection(chat.id);
+                          if (isCurrentSelectionKind) {
+                            toggleEntitySelection(chat.id);
+                          }
                           return;
                         }
                         setProfileChat(chat);
@@ -817,20 +901,19 @@ export default function LeftPanel({
                           suppressNextMemberClick.current = false;
                           return;
                         }
-                        if (
-                          isSelectingMembers &&
-                          chat.kind === "member"
-                        ) {
+                        if (selectionKind) {
                           event.preventDefault();
-                          toggleMemberSelection(chat.id);
+                          if (isCurrentSelectionKind) {
+                            toggleEntitySelection(chat.id);
+                          }
                           return;
                         }
-                        if (isSelectingMembers) cancelMemberSelection();
+                        if (selectionKind) cancelMemberSelection();
                         onSelectChat(chat.id);
                       }}
                       aria-pressed={
-                        isSelectingMembers && chat.kind === "member"
-                          ? selectedMemberIds.includes(chat.id)
+                        selectionKind && isCurrentSelectionKind
+                          ? isSelected
                           : active
                       }
                       className="min-w-0 flex-1 text-left"
@@ -931,7 +1014,7 @@ export default function LeftPanel({
           onClick={(event) => {
             if (
               event.target === event.currentTarget &&
-              !isBlockingMembers
+              !isApplyingSelection
             ) {
               setIsBlockConfirmationOpen(false);
               setBlockMembersError(null);
@@ -941,27 +1024,34 @@ export default function LeftPanel({
           <section
             role="alertdialog"
             aria-modal="true"
-            aria-labelledby="block-members-title"
-            aria-describedby="block-members-description"
+            aria-labelledby="block-items-title"
+            aria-describedby="block-items-description"
             className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
               isDark
                 ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
                 : "border-[#E8E2F0] bg-white text-[#191329]"
             }`}
           >
-            <h2 id="block-members-title" className="text-base font-bold">
-              Block {selectedMemberIds.length}{" "}
-              {selectedMemberIds.length === 1 ? "member" : "members"}?
+            <h2 id="block-items-title" className="text-base font-bold">
+              Block {selectedEntityIds.length}{" "}
+              {selectionKind === "member"
+                ? selectedEntityIds.length === 1
+                  ? "member"
+                  : "members"
+                : selectedEntityIds.length === 1
+                  ? "group"
+                  : "groups"}
+              ?
             </h2>
             <p
-              id="block-members-description"
+              id="block-items-description"
               className={`mt-2 text-sm leading-6 ${
                 isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
               }`}
             >
-              They will be removed from the main conversation list and moved to
-              Blocked members in Settings. Their chat history will remain
-              available there.
+              {selectionKind === "member"
+                ? "They will be removed from the main conversation list and moved to Blocked members in Settings. Their chat history will remain available there."
+                : "These groups will be removed from your main list and moved to Blocked groups in Settings. Other members will keep their access."}
             </p>
             {blockMembersError && (
               <p
@@ -974,7 +1064,7 @@ export default function LeftPanel({
             <div className="mt-5 flex justify-end gap-3">
               <button
                 type="button"
-                disabled={isBlockingMembers}
+                disabled={isApplyingSelection}
                 onClick={() => {
                   setIsBlockConfirmationOpen(false);
                   setBlockMembersError(null);
@@ -989,11 +1079,87 @@ export default function LeftPanel({
               </button>
               <button
                 type="button"
-                disabled={isBlockingMembers || selectedMemberIds.length === 0}
-                onClick={() => void confirmBlockMembers()}
+                disabled={isApplyingSelection || selectedEntityIds.length === 0}
+                onClick={() => void confirmBlockSelection()}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {isBlockingMembers ? "Blocking…" : "Block members"}
+                {isApplyingSelection
+                  ? "Blocking…"
+                  : `Block ${selectionKind === "member" ? "members" : "groups"}`}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {isGroupDeleteConfirmationOpen && selectionKind === "group" && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !isApplyingSelection
+            ) {
+              setIsGroupDeleteConfirmationOpen(false);
+              setBlockMembersError(null);
+            }
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-groups-title"
+            aria-describedby="delete-groups-description"
+            className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <h2 id="delete-groups-title" className="text-base font-bold">
+              Remove {selectedEntityIds.length}{" "}
+              {selectedEntityIds.length === 1 ? "group" : "groups"}?
+            </h2>
+            <p
+              id="delete-groups-description"
+              className={`mt-2 text-sm leading-6 ${
+                isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+              }`}
+            >
+              This removes these groups from your account only. It does not
+              delete the group or affect other members.
+            </p>
+            {blockMembersError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200"
+              >
+                {blockMembersError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isApplyingSelection}
+                onClick={() => {
+                  setIsGroupDeleteConfirmationOpen(false);
+                  setBlockMembersError(null);
+                }}
+                className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isApplyingSelection || selectedEntityIds.length === 0}
+                onClick={() => void confirmDeleteGroups()}
+                className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isApplyingSelection ? "Removing…" : "Remove groups"}
               </button>
             </div>
           </section>

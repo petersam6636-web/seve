@@ -50,6 +50,8 @@ export interface ConversationGroup {
   group_logo?: string | null;
   created_by: string;
   created_at?: string;
+  block?: boolean;
+  deleted?: boolean;
 }
 
 export interface GetMembersResult {
@@ -254,18 +256,24 @@ export type Database = {
           user_id: string;
           group_id: string;
           created_at: string;
+          block: boolean;
+          deleted: boolean;
         },
         {
           id?: string;
           user_id: string;
           group_id: string;
           created_at?: string;
+          block?: boolean;
+          deleted?: boolean;
         },
         {
           id?: string;
           user_id?: string;
           group_id?: string;
           created_at?: string;
+          block?: boolean;
+          deleted?: boolean;
         }
       >;
 

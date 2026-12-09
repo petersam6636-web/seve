@@ -41,10 +41,17 @@ import {
 import { createGroup } from "@/lib/actions/createGroup";
 import { updateCurrentProfile } from "@/lib/profile-service";
 import {
+  blockGroups,
   blockMemebers,
+  deleteGroups,
   permanentlyDeleteMembers,
 } from "@/lib/member-management";
-import type { ForwardMessagesResult, Member, Message } from "@/types";
+import type {
+  ConversationGroup,
+  ForwardMessagesResult,
+  Member,
+  Message,
+} from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import BottomNavigation from "@/components/BottomNavigation";
 
@@ -158,6 +165,50 @@ function isBlockedMember(member: Member): boolean {
   return member.block === true && member.deleted !== true;
 }
 
+function isActiveGroup(group: ConversationGroup): boolean {
+  return group.block !== true && group.deleted !== true;
+}
+
+function isBlockedGroup(group: ConversationGroup): boolean {
+  return group.block === true && group.deleted !== true;
+}
+
+interface GroupCollections {
+  groups: ConversationGroup[];
+  blockedGroups: ConversationGroup[];
+}
+
+type GroupCollectionAction =
+  | { type: "block"; groupIds: string[] }
+  | { type: "delete"; groupIds: string[] };
+
+function updateGroupCollections(
+  current: GroupCollections,
+  action: GroupCollectionAction
+): GroupCollections {
+  const groupIds = new Set(action.groupIds);
+  if (action.type === "delete") {
+    return {
+      groups: current.groups.filter((group) => !groupIds.has(group.id)),
+      blockedGroups: current.blockedGroups.filter(
+        (group) => !groupIds.has(group.id)
+      ),
+    };
+  }
+
+  const newlyBlocked = current.groups
+    .filter((group) => groupIds.has(group.id))
+    .map((group) => ({ ...group, block: true, deleted: false }));
+
+  return {
+    groups: current.groups.filter((group) => !groupIds.has(group.id)),
+    blockedGroups: [
+      ...current.blockedGroups.filter((group) => !groupIds.has(group.id)),
+      ...newlyBlocked,
+    ],
+  };
+}
+
 function toChatMessage(
   message: Message,
   currentUserId: string,
@@ -240,7 +291,24 @@ export default function HomePage({
     useOptimistic(memberCollections, updateMemberCollections);
   const visibleMembers = optimisticMemberCollections.members;
   const visibleBlockedMembers = optimisticMemberCollections.blockedMembers;
-  const [groups, setGroups] = useState(initialGroups);
+  const [groups, setGroups] = useState(() =>
+    initialGroups.filter(isActiveGroup)
+  );
+  const [blockedGroups, setBlockedGroups] = useState(() =>
+    initialGroups.filter(isBlockedGroup)
+  );
+  const groupCollections = useMemo(
+    () => ({ groups, blockedGroups }),
+    [groups, blockedGroups]
+  );
+  const [optimisticGroupCollections, updateOptimisticGroupCollections] =
+    useOptimistic(groupCollections, updateGroupCollections);
+  const visibleGroups = optimisticGroupCollections.groups;
+  const visibleBlockedGroups = optimisticGroupCollections.blockedGroups;
+  const availableGroups = useMemo(
+    () => [...visibleGroups, ...visibleBlockedGroups],
+    [visibleGroups, visibleBlockedGroups]
+  );
   const [currentUser, setCurrentUser] = useState(initialCurrentUser);
   const [groupMemberIdsById, setGroupMemberIdsById] = useState<
     Record<string, string[]>
@@ -266,7 +334,8 @@ export default function HomePage({
     const result = await getMembersForUser(authenticatedUserId);
     setMembers(result.members.filter(isActiveMember));
     setBlockedMembers(result.members.filter(isBlockedMember));
-    setGroups(result.groups);
+    setGroups(result.groups.filter(isActiveGroup));
+    setBlockedGroups(result.groups.filter(isBlockedGroup));
     setMembersError(null);
   }, [authenticatedUserId]);
   const refreshMemberData = useCallback(async () => {
@@ -285,7 +354,10 @@ export default function HomePage({
     () => visibleBlockedMembers.map((member) => member.user_id),
     [visibleBlockedMembers]
   );
-  const groupIds = useMemo(() => groups.map((group) => group.id), [groups]);
+  const groupIds = useMemo(
+    () => availableGroups.map((group) => group.id),
+    [availableGroups]
+  );
   const groupMemberUserIds = useMemo(
     () => [...new Set(Object.values(groupMemberIdsById).flat())],
     [groupMemberIdsById]
@@ -361,7 +433,7 @@ export default function HomePage({
         };
       });
 
-      const groupChats: ChatListItem[] = groups.map((group) => {
+      const groupChats: ChatListItem[] = visibleGroups.map((group) => {
         const unread = unreadSummaries[group.id];
         const activity = latestActivity(
           chatActivity[group.id],
@@ -419,7 +491,7 @@ export default function HomePage({
     },
     [
       visibleMembers,
-      groups,
+      visibleGroups,
       groupMemberIdsById,
       authenticatedUserId,
       preferencesLoaded,
@@ -467,6 +539,63 @@ export default function HomePage({
       chatActivity,
       presence.onlineUserIds,
       presence.lastSeenByUserId,
+    ]
+  );
+  const blockedGroupChats: ChatListItem[] = useMemo(
+    () =>
+      visibleBlockedGroups.map((group) => {
+        const unread = unreadSummaries[group.id];
+        const activity = latestActivity(
+          chatActivity[group.id],
+          unread
+            ? {
+                lastMessageAt: unread.lastMessageAt,
+                preview: unread.preview,
+              }
+            : undefined
+        );
+        const groupMemberIds = groupMemberIdsById[group.id] ?? [];
+        const hasLoadedGroupMembers = Object.prototype.hasOwnProperty.call(
+          groupMemberIdsById,
+          group.id
+        );
+        const isCurrentUserOnline =
+          groupMemberIds.includes(authenticatedUserId) &&
+          preferencesLoaded &&
+          preferences.showOnlineStatus &&
+          !presence.ownStatusError;
+
+        return {
+          id: group.id,
+          title: group.name,
+          subtitle: group.description ?? null,
+          avatarUrl: group.group_logo ?? null,
+          kind: "group" as const,
+          createdBy: group.created_by,
+          preview: activity?.preview ?? group.description ?? "Group conversation",
+          lastMessageAt: activity?.lastMessageAt ?? group.created_at ?? null,
+          unreadCount: unread?.unreadCount ?? 0,
+          membersCount: hasLoadedGroupMembers
+            ? groupMemberIds.length
+            : undefined,
+          onlineMembersCount: !hasLoadedGroupMembers || groupMembersError
+            ? undefined
+            : groupMemberIds.filter((memberId) =>
+                presence.onlineUserIds.has(memberId)
+              ).length + (isCurrentUserOnline ? 1 : 0),
+        };
+      }),
+    [
+      visibleBlockedGroups,
+      unreadSummaries,
+      chatActivity,
+      groupMemberIdsById,
+      authenticatedUserId,
+      preferencesLoaded,
+      preferences.showOnlineStatus,
+      presence.ownStatusError,
+      presence.onlineUserIds,
+      groupMembersError,
     ]
   );
   const isLoadingChats = false;
@@ -619,6 +748,16 @@ export default function HomePage({
         },
         refresh
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_groups",
+          filter: `user_id=eq.${authenticatedUserId}`,
+        },
+        refresh
+      )
       .subscribe((status) => {
         if (active && status === "SUBSCRIBED") {
           void refreshMemberData();
@@ -737,7 +876,7 @@ export default function HomePage({
               typeof incomingMessage.conversation_id === "string"
                 ? incomingMessage.conversation_id
                 : null;
-            const group = groups.find(
+            const group = availableGroups.find(
               (candidate) => candidate.id === incomingConversationId
             );
             const member = visibleMembers.find(
@@ -846,7 +985,7 @@ export default function HomePage({
     authenticatedUserId,
     preferences.desktopNotifications,
     preferences.soundNotifications,
-    groups,
+    availableGroups,
     visibleMembers,
     selectedChatId,
   ]);
@@ -943,6 +1082,7 @@ export default function HomePage({
   const selectedChat =
     chats.find((chat) => chat.id === selectedChatId) ??
     blockedChats.find((chat) => chat.id === selectedChatId) ??
+    blockedGroupChats.find((chat) => chat.id === selectedChatId) ??
     null;
 
   const updateChatActivity = useCallback(
@@ -1495,6 +1635,65 @@ export default function HomePage({
     });
   };
 
+  const handleManageGroups = async (
+    groupIds: string[],
+    action: "block" | "delete"
+  ) => {
+    const ids = [...new Set(groupIds)];
+    if (
+      ids.length === 0 ||
+      ids.some((id) => !groups.some((group) => group.id === id))
+    ) {
+      throw new Error("Choose one or more active groups.");
+    }
+
+    const newlyBlocked = groups
+      .filter((group) => ids.includes(group.id))
+      .map((group) => ({ ...group, block: true, deleted: false }));
+
+    return new Promise<void>((resolve, reject) => {
+      startTransition(async () => {
+        updateOptimisticGroupCollections({ type: action, groupIds: ids });
+        try {
+          if (action === "block") {
+            await blockGroups({
+              userId: authenticatedUserId,
+              groupIds: ids,
+            });
+            setGroups((current) =>
+              current.filter((group) => !ids.includes(group.id))
+            );
+            setBlockedGroups((current) => [
+              ...current.filter((group) => !ids.includes(group.id)),
+              ...newlyBlocked,
+            ]);
+          } else {
+            await deleteGroups({
+              userId: authenticatedUserId,
+              groupIds: ids,
+            });
+            setGroups((current) =>
+              current.filter((group) => !ids.includes(group.id))
+            );
+            setBlockedGroups((current) =>
+              current.filter((group) => !ids.includes(group.id))
+            );
+          }
+          await refreshMemberData();
+          resolve();
+        } catch (error) {
+          await refreshMemberData();
+          reject(error);
+        }
+      });
+    });
+  };
+
+  const handleBlockGroups = (groupIds: string[]) =>
+    handleManageGroups(groupIds, "block");
+  const handleDeleteGroups = (groupIds: string[]) =>
+    handleManageGroups(groupIds, "delete");
+
   const handleUpdateProfile = async (
     name: string,
     profileImage: File | null
@@ -1754,6 +1953,8 @@ export default function HomePage({
             }
             onSelectChat={handleSelectChat}
             onBlockMembers={handleBlockMembers}
+            onBlockGroups={handleBlockGroups}
+            onDeleteGroups={handleDeleteGroups}
             onNewGroup={() => setActiveView("create-group")}
             onOpenSettings={handleOpenSettings}
             onOpenUpdate={handleOpenUpdate}
@@ -1776,6 +1977,7 @@ export default function HomePage({
             currentUser={currentUser}
             members={visibleMembers}
             blockedMembers={visibleBlockedMembers}
+            blockedGroups={visibleBlockedGroups}
             groupMemberIds={
               selectedChat?.kind === "group"
                 ? groupMemberIdsById[selectedChat.id]
@@ -1810,6 +2012,7 @@ export default function HomePage({
             presenceNow={presence.now}
             onBack={handleBack}
             onSelectMemberChat={handleSelectChat}
+            onSelectGroupChat={handleSelectChat}
             onPermanentlyDeleteMembers={handlePermanentlyDeleteMembers}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
