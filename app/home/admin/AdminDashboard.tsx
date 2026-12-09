@@ -1,0 +1,514 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  BellRing,
+  CheckCheck,
+  LogOut,
+  Megaphone,
+  Moon,
+  Settings,
+  Sun,
+  UsersRound,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
+import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
+import BottomNavigation, {
+  type BottomNavigationTab,
+} from "@/components/BottomNavigation";
+import { supabase } from "@/lib/supabase";
+import {
+  getAdminDashboardSnapshot,
+  publishAdminAnnouncement,
+  type AdminDashboardSnapshot,
+} from "@/lib/admin-message-service";
+import {
+  getThemeSnapshot,
+  setAppTheme,
+  subscribeToTheme,
+} from "@/lib/theme";
+import type { ChatTheme } from "../chat.types";
+
+interface AdminDashboardProps {
+  authenticatedUserId: string;
+  adminName: string;
+  adminEmail: string | null;
+}
+
+function formatAnnouncementDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export default function AdminDashboard({
+  authenticatedUserId,
+  adminName,
+  adminEmail,
+}: AdminDashboardProps) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<BottomNavigationTab>("home");
+  const [theme, setTheme] = useState<ChatTheme>("light");
+  const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [announcementError, setAnnouncementError] = useState<string | null>(null);
+  const [announcementNotice, setAnnouncementNotice] = useState<string | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  const refreshDashboard = useCallback(async () => {
+    setIsLoading(true);
+    setDashboardError(null);
+    try {
+      const nextSnapshot = await getAdminDashboardSnapshot(authenticatedUserId);
+      setSnapshot(nextSnapshot);
+    } catch (error) {
+      console.error("Could not load the admin dashboard:", error);
+      setDashboardError(errorText(error));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedUserId]);
+
+  useEffect(() => {
+    setTheme(getThemeSnapshot());
+    return subscribeToTheme(setTheme);
+  }, []);
+
+  useEffect(() => {
+    void refreshDashboard();
+  }, [refreshDashboard]);
+
+  const handlePublish = async (payload: ChatInputPayload) => {
+    setAnnouncementError(null);
+    setAnnouncementNotice(null);
+    setIsPublishing(true);
+    try {
+      await publishAdminAnnouncement(authenticatedUserId, payload);
+      setAnnouncementNotice("Your announcement was sent to all registered users.");
+      void refreshDashboard();
+    } catch (error) {
+      console.error("Could not publish the announcement:", error);
+      setAnnouncementError(errorText(error));
+      throw error;
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setSignOutError(null);
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("Could not sign out from the admin dashboard:", error);
+      setSignOutError(error.message);
+      setIsSigningOut(false);
+      return;
+    }
+    router.replace("/register");
+  };
+
+  const isDark = theme === "dark";
+  const panelClass = isDark
+    ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+    : "border-[#E8E2F0] bg-white text-[#191329]";
+  const mutedText = isDark ? "text-[#AAA3BB]" : "text-[#706B80]";
+  const stats = snapshot
+    ? [
+        {
+          label: "Registered users",
+          value: snapshot.registeredUsers,
+          detail: "Profiles on the platform",
+          Icon: UsersRound,
+          color: "text-violet-600 dark:text-violet-300",
+        },
+        {
+          label: "Online now",
+          value: snapshot.onlineUsers,
+          detail: "Seen in the last 90 seconds",
+          Icon: Wifi,
+          color: "text-emerald-600 dark:text-emerald-300",
+        },
+        {
+          label: "Offline",
+          value: snapshot.offlineUsers,
+          detail: "Registered users not recently active",
+          Icon: WifiOff,
+          color: "text-slate-500 dark:text-slate-300",
+        },
+        {
+          label: "Conversation groups",
+          value: snapshot.groups,
+          detail: `${snapshot.groupMemberships} group memberships`,
+          Icon: Activity,
+          color: "text-fuchsia-600 dark:text-fuchsia-300",
+        },
+        {
+          label: "Announcements",
+          value: snapshot.announcements,
+          detail: "Broadcast messages sent",
+          Icon: Megaphone,
+          color: "text-purple-600 dark:text-purple-300",
+        },
+        {
+          label: "Read receipts",
+          value: snapshot.readReceipts,
+          detail: `${snapshot.unreadReceipts} still unread`,
+          Icon: CheckCheck,
+          color: "text-blue-600 dark:text-blue-300",
+        },
+      ]
+    : [];
+
+  return (
+    <main
+      data-theme={theme}
+      className={`min-h-[100dvh] pb-24 transition-colors ${
+        isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+      }`}
+    >
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-xl ${
+          isDark
+            ? "border-[#302844] bg-[#090714]/90"
+            : "border-[#E8E2F0] bg-white/90"
+        }`}
+      >
+        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <a
+            href="/home/admin"
+            className="flex items-center gap-3 text-inherit no-underline"
+          >
+            <span className="grid size-10 place-items-center rounded-2xl bg-[#7C3AED] text-white shadow-lg shadow-violet-500/20">
+              <BellRing size={20} />
+            </span>
+            <span>
+              <span className="block text-sm font-bold tracking-tight">
+                ServeNext Admin
+              </span>
+              <span className={`block text-xs ${mutedText}`}>
+                Platform overview
+              </span>
+            </span>
+          </a>
+          <nav aria-label="Admin dashboard sections" className="hidden items-center gap-1 md:flex">
+            {([
+              ["home", "Overview"],
+              ["update", "Announcements"],
+              ["settings", "Settings"],
+            ] as const).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                aria-current={activeTab === tab ? "page" : undefined}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                  activeTab === tab
+                    ? "bg-[#F1EDFA] text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]"
+                    : `${mutedText} hover:bg-black/5 dark:hover:bg-white/5`
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="hidden items-center gap-3 sm:flex">
+            <span className={`max-w-44 truncate text-right text-xs ${mutedText}`}>
+              {adminEmail}
+            </span>
+            <span className="grid size-9 place-items-center rounded-full bg-[#F1EDFA] text-sm font-bold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+              {adminName.slice(0, 1).toUpperCase()}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
+        {activeTab === "home" && (
+          <>
+            <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#9333EA] px-6 py-8 text-white shadow-xl shadow-violet-900/10 sm:px-9 sm:py-10">
+              <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border-[36px] border-white/10" />
+              <div className="pointer-events-none absolute -bottom-24 right-36 size-48 rounded-full bg-white/10 blur-2xl" />
+              <div className="relative max-w-2xl">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold">
+                  <Activity size={14} />
+                  ADMIN CONTROL CENTER
+                </span>
+                <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">
+                  Welcome back, {adminName}
+                </h1>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-white/80 sm:text-base">
+                  A clear view of your community, conversations, and announcements.
+                  Keep everyone informed from one place.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("update")}
+                  className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#6D28D9] shadow-sm transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#7C3AED]"
+                >
+                  <Megaphone size={17} />
+                  Create announcement
+                </button>
+              </div>
+            </section>
+
+            {dashboardError && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200"
+              >
+                Could not load dashboard data: {dashboardError}
+              </div>
+            )}
+
+            <section aria-labelledby="admin-stats-title">
+              <div className="mb-4 flex items-end justify-between gap-4">
+                <div>
+                  <p className={`text-xs font-bold uppercase tracking-[0.14em] text-[#7C3AED] dark:text-[#A78BFA]`}>
+                    Community insights
+                  </p>
+                  <h2
+                    id="admin-stats-title"
+                    className={`mt-1 text-xl font-bold tracking-tight ${
+                      isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+                    }`}
+                  >
+                    At a glance
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void refreshDashboard()}
+                  disabled={isLoading}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold ${mutedText} hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5`}
+                >
+                  {isLoading ? "Refreshing…" : "Refresh"}
+                </button>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {isLoading
+                  ? Array.from({ length: 6 }, (_, index) => (
+                      <div
+                        key={index}
+                        aria-hidden="true"
+                        className={`h-36 animate-pulse rounded-2xl border ${panelClass}`}
+                      />
+                    ))
+                  : stats.map(({ label, value, detail, Icon, color }) => (
+                      <article
+                        key={label}
+                        className={`rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className={`text-sm font-medium ${mutedText}`}>
+                              {label}
+                            </p>
+                            <p className="mt-3 text-3xl font-bold tracking-tight">
+                              {value.toLocaleString()}
+                            </p>
+                          </div>
+                          <span className={`grid size-11 place-items-center rounded-2xl bg-[#F1EDFA] dark:bg-[#201A35] ${color}`}>
+                            <Icon size={20} />
+                          </span>
+                        </div>
+                        <p className={`mt-3 text-xs ${mutedText}`}>{detail}</p>
+                      </article>
+                    ))}
+              </div>
+            </section>
+
+            <section className={`rounded-2xl border p-5 sm:p-6 ${panelClass}`}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                    <Megaphone size={20} />
+                  </span>
+                  <div>
+                    <h2 className="font-bold">Keep your community in the loop</h2>
+                    <p className={`mt-1 text-sm ${mutedText}`}>
+                      Publish a message that appears in each member&apos;s Announcements chat.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("update")}
+                  className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9]"
+                >
+                  Open announcement studio
+                </button>
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === "update" && (
+          <section className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
+            <div className={`rounded-3xl border p-5 shadow-sm sm:p-7 ${panelClass}`}>
+              <div className="mb-6 flex items-start gap-3">
+                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                  <Megaphone size={22} />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7C3AED] dark:text-[#A78BFA]">
+                    Announcement studio
+                  </p>
+                  <h1 className="mt-1 text-2xl font-bold tracking-tight">
+                    Write to your community
+                  </h1>
+                  <p className={`mt-2 text-sm leading-6 ${mutedText}`}>
+                    Your message will be delivered to every registered user. They can read it in their Announcements chat.
+                  </p>
+                </div>
+              </div>
+
+              {announcementError && (
+                <div
+                  role="alert"
+                  className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200"
+                >
+                  {announcementError}
+                </div>
+              )}
+              {announcementNotice && (
+                <div
+                  role="status"
+                  className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-200"
+                >
+                  {announcementNotice}
+                </div>
+              )}
+              <ChatInput
+                theme={theme}
+                placeholder="Share an update with everyone…"
+                isSending={isPublishing}
+                onSend={handlePublish}
+                onSendError={(error) => setAnnouncementError(errorText(error))}
+              />
+            </div>
+
+            <div className={`rounded-3xl border p-5 shadow-sm sm:p-7 ${panelClass}`}>
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold">Recent announcements</h2>
+                  <p className={`mt-1 text-xs ${mutedText}`}>
+                    {snapshot?.readReceipts ?? 0} read · {snapshot?.unreadReceipts ?? 0} unread
+                  </p>
+                </div>
+                <span className="grid size-10 place-items-center rounded-xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                  <CheckCheck size={18} />
+                </span>
+              </div>
+              {snapshot?.recentAnnouncements.length ? (
+                <ul className="space-y-3">
+                  {snapshot.recentAnnouncements.map((announcement) => (
+                    <li
+                      key={announcement.id}
+                      className={`rounded-2xl border p-4 ${
+                        isDark
+                          ? "border-[#302844] bg-[#201A35]/60"
+                          : "border-[#E8E2F0] bg-[#F8F7FC]"
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                        {announcement.content || "Attachment announcement"}
+                      </p>
+                      <time
+                        dateTime={announcement.created_at}
+                        className={`mt-3 block text-xs ${mutedText}`}
+                      >
+                        {formatAnnouncementDate(announcement.created_at)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className={`rounded-2xl border border-dashed p-6 text-center ${mutedText}`}>
+                  <BellRing className="mx-auto mb-3 opacity-60" size={23} />
+                  <p className="text-sm font-medium">No announcements yet</p>
+                  <p className="mt-1 text-xs">Your published updates will appear here.</p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "settings" && (
+          <section className={`mx-auto max-w-2xl rounded-3xl border p-6 shadow-sm sm:p-8 ${panelClass}`}>
+            <div className="mb-6 flex items-center gap-3">
+              <span className="grid size-12 place-items-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                <Settings size={22} />
+              </span>
+              <div>
+                <h1 className="text-2xl font-bold">Admin settings</h1>
+                <p className={`mt-1 text-sm ${mutedText}`}>
+                  Manage this dashboard&apos;s appearance and session.
+                </p>
+              </div>
+            </div>
+            <div className={`flex items-center justify-between gap-4 border-t py-5 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <div className="flex items-center gap-3">
+                {isDark ? <Moon size={19} /> : <Sun size={19} />}
+                <div>
+                  <p className="text-sm font-semibold">Appearance</p>
+                  <p className={`mt-1 text-xs ${mutedText}`}>
+                    {isDark ? "Dark theme" : "Light theme"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppTheme(isDark ? "light" : "dark")}
+                className="rounded-xl border border-[#7C3AED]/30 px-4 py-2 text-sm font-semibold text-[#6D28D9] hover:bg-[#F1EDFA] dark:text-[#C4B5FD] dark:hover:bg-[#201A35]"
+              >
+                Switch to {isDark ? "light" : "dark"}
+              </button>
+            </div>
+            <div className={`flex flex-wrap items-center justify-between gap-4 border-t pt-5 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <div>
+                <p className="text-sm font-semibold">{adminName}</p>
+                <p className={`mt-1 text-xs ${mutedText}`}>{adminEmail}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                disabled={isSigningOut}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                <LogOut size={16} />
+                {isSigningOut ? "Signing out…" : "Sign out"}
+              </button>
+            </div>
+            {signOutError && (
+              <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">
+                {signOutError}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+
+      <BottomNavigation
+        activeTab={activeTab}
+        onHomeClick={() => setActiveTab("home")}
+        onUpdateClick={() => setActiveTab("update")}
+        onSettingsClick={() => setActiveTab("settings")}
+      />
+    </main>
+  );
+}

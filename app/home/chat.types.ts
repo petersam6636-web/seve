@@ -21,7 +21,7 @@ export interface ChatListItem {
   title: string;
   subtitle?: string | null;
   avatarUrl?: string | null;
-  kind: "member" | "group" | "support";
+  kind: "member" | "group" | "support" | "announcement";
   preview?: string | null;
   unreadCount?: number;
   lastMessageAt?: string | null;

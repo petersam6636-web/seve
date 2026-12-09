@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Users,
   Headphones,
+  Megaphone,
   Sun,
   Moon,
   Bell,
@@ -3266,6 +3267,13 @@ export default function RightPanel({
         {chat.kind === "support" && (
           <span className="hidden rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 sm:inline-flex">
             Support
+          </span>
+        )}
+
+        {chat.kind === "announcement" && (
+          <span className="hidden items-center rounded-full bg-[#F1EDFA] px-3 py-1.5 text-xs font-semibold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD] sm:inline-flex">
+            <Megaphone className="mr-1.5" size={14} />
+            Announcement
           </span>
         )}
 

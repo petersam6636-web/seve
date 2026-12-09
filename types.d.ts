@@ -501,6 +501,16 @@ export interface MessageAttachment {
   url?: string;
 }
 
+export interface AdminMessageRead {
+  id: string;
+  admin_message_id: string;
+  content: string | null;
+  attachments: MessageAttachment[];
+  user_id: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface Message {
   id: string;
   conversation_id: string;

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAdminDestination } from "@/lib/role-routing";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import AdminDashboard from "./AdminDashboard";
 
 interface AdminHomeProps {
   searchParams: Promise<{
@@ -34,9 +35,16 @@ export default async function AdminHome({ searchParams }: AdminHomeProps) {
     redirect(adminDestination);
   }
 
+  const metadataName = user.user_metadata?.full_name;
   return (
-    <main>
-      <h1>You are admin</h1>
-    </main>
+    <AdminDashboard
+      authenticatedUserId={user.id}
+      adminName={
+        typeof metadataName === "string" && metadataName.trim()
+          ? metadataName.trim()
+          : user.email ?? "Admin"
+      }
+      adminEmail={user.email ?? null}
+    />
   );
 }

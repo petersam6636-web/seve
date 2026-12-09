@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Users,
   Headphones,
+  Megaphone,
   MoreVertical,
   RefreshCw,
   Settings,
@@ -859,7 +860,9 @@ export default function LeftPanel({
                         : active
                           ? isDark
                             ? "border-transparent bg-[#452577]"
-                            : "border-transparent bg-emerald-50"
+                            : chat.kind === "announcement"
+                              ? "border-transparent bg-[#F1EDFA]"
+                              : "border-transparent bg-emerald-50"
                           : isDark
                             ? "border-transparent hover:bg-[#151225]"
                             : "border-transparent hover:bg-slate-50"
@@ -964,6 +967,12 @@ export default function LeftPanel({
                               className="shrink-0 text-emerald-500"
                             />
                           )}
+                          {chat.kind === "announcement" && (
+                            <Megaphone
+                              size={13}
+                              className="shrink-0 text-[#7C3AED] dark:text-[#A78BFA]"
+                            />
+                          )}
                         </div>
 
                         <span
@@ -998,7 +1007,9 @@ export default function LeftPanel({
                               ? "Group conversation"
                               : chat.kind === "support"
                                 ? "Support conversation"
-                                : "Start a conversation")}
+                                : chat.kind === "announcement"
+                                  ? "ServeNext announcements"
+                                  : "Start a conversation")}
                         </p>
 
                         {unread > 0 && (

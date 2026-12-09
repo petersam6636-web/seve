@@ -38,6 +38,10 @@ import {
   deleteConversationMessage,
   forwardMessages,
 } from "@/lib/conversation-service";
+import {
+  getAdminMessages,
+  markAdminMessagesRead,
+} from "@/lib/admin-message-service";
 import { createGroup } from "@/lib/actions/createGroup";
 import { updateCurrentProfile } from "@/lib/profile-service";
 import {
@@ -49,6 +53,7 @@ import {
   restoreGroups,
 } from "@/lib/member-management";
 import type {
+  AdminMessageRead,
   ConversationGroup,
   ForwardMessagesResult,
   Member,
@@ -79,6 +84,7 @@ const DEFAULT_PREFERENCES: ChatPreferences = {
 const LIVE_CHAT_LIST_ERROR = "Live chat list updates are unavailable.";
 const LIVE_MESSAGE_ERROR =
   "You’re offline. Connect to the internet to receive live messages.";
+const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
 
 interface ChatActivity {
   lastMessageAt: string;
@@ -279,6 +285,24 @@ function toVisibleChatMessages(
     .filter((message): message is ChatMessageItem => message !== null);
 }
 
+function toAnnouncementChatMessage(
+  announcement: AdminMessageRead
+): ChatMessageItem {
+  return {
+    id: announcement.id,
+    conversation_id: ANNOUNCEMENT_CHAT_ID,
+    sender_id: process.env.NEXT_PUBLIC_ADMIN_ID ?? "servenext-admin",
+    name: "ServeNext",
+    content: announcement.content,
+    attachments: announcement.attachments,
+    user_delete: false,
+    link_delete: false,
+    is_read: announcement.is_read,
+    created_at: announcement.created_at,
+    sender_name: "ServeNext",
+  };
+}
+
 function applyGroupReadStatuses(
   messages: ChatMessageItem[],
   senderId: string,
@@ -309,6 +333,12 @@ export default function HomePage({
   const [unreadSummaries, setUnreadSummaries] = useState<
     Awaited<ReturnType<typeof getUnreadConversationSummaries>>
   >({});
+  const [adminMessageReads, setAdminMessageReads] = useState<AdminMessageRead[]>(
+    []
+  );
+  const [adminMessagesError, setAdminMessagesError] = useState<string | null>(
+    null
+  );
   const [unreadError, setUnreadError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [members, setMembers] = useState(() =>
@@ -509,7 +539,25 @@ export default function HomePage({
         };
       });
 
-      return [...memberChats, ...groupChats].sort((left, right) => {
+      const latestAnnouncement =
+        adminMessageReads[adminMessageReads.length - 1];
+      const announcementChat: ChatListItem = {
+        id: ANNOUNCEMENT_CHAT_ID,
+        title: "Announcements",
+        subtitle: "Updates from ServeNext",
+        kind: "announcement",
+        preview:
+          latestAnnouncement?.content?.trim() ||
+          (latestAnnouncement?.attachments.length
+            ? "Photo or attachment"
+            : "Messages from ServeNext"),
+        unreadCount: adminMessageReads.filter((message) => !message.is_read)
+          .length,
+        lastMessageAt: latestAnnouncement?.created_at ?? null,
+      };
+
+      return [...memberChats, ...groupChats, announcementChat].sort(
+        (left, right) => {
         const leftHasUnread = (left.unreadCount ?? 0) > 0;
         const rightHasUnread = (right.unreadCount ?? 0) > 0;
         if (leftHasUnread !== rightHasUnread) {
@@ -521,7 +569,8 @@ export default function HomePage({
           new Date(left.lastMessageAt ?? 0).getTime();
         if (activityDifference !== 0) return activityDifference;
         return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
-      });
+          }
+      );
     },
     [
       visibleMembers,
@@ -535,6 +584,7 @@ export default function HomePage({
       groupMembersError,
       unreadSummaries,
       chatActivity,
+      adminMessageReads,
       presence.onlineUserIds,
       presence.lastSeenByUserId,
     ]
@@ -744,6 +794,29 @@ export default function HomePage({
             error instanceof Error ? error.message : String(error)
           );
         }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId]);
+
+  useEffect(() => {
+    let active = true;
+
+    void getAdminMessages(authenticatedUserId)
+      .then((messagesForUser) => {
+        if (active) {
+          setAdminMessageReads(messagesForUser);
+          setAdminMessagesError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not load announcements:", error);
+        setAdminMessagesError(
+          error instanceof Error ? error.message : String(error)
+        );
       });
 
     return () => {
@@ -1158,6 +1231,53 @@ export default function HomePage({
     const cachedMessages = messageCacheRef.current.get(cacheKey);
     setMessages(cachedMessages ?? []);
     setIsLoadingMessages(cachedMessages === undefined);
+
+    if (selectedChat?.kind === "announcement") {
+      setConversationUserId(selectedChatId);
+      setIsLoadingMessages(true);
+
+      void getAdminMessages(authenticatedUserId)
+        .then(async (announcementRows) => {
+          if (!active) return;
+
+          setAdminMessagesError(null);
+          setAdminMessageReads(announcementRows);
+          const announcementMessages =
+            announcementRows.map(toAnnouncementChatMessage);
+          setMessages(announcementMessages);
+          updateChatActivity(
+            selectedChatId,
+            mostRecentMessage(announcementMessages)
+          );
+          setIsLoadingMessages(false);
+
+          const unreadIds = announcementRows
+            .filter((announcement) => !announcement.is_read)
+            .map(({ id }) => id);
+          await markAdminMessagesRead(authenticatedUserId, unreadIds);
+          if (!active) return;
+
+          const readRows = announcementRows.map((announcement) => ({
+            ...announcement,
+            is_read: true,
+          }));
+          setAdminMessageReads(readRows);
+          setMessages(readRows.map(toAnnouncementChatMessage));
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          console.error("Could not load or mark announcements as read:", error);
+          const message =
+            error instanceof Error ? error.message : String(error);
+          setAdminMessagesError(message);
+          setMessagesError(message);
+          setIsLoadingMessages(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
 
     const loadConversation = () =>
       selectedChat?.kind === "group"
@@ -2132,9 +2252,21 @@ export default function HomePage({
             onPermanentlyDeleteMembers={handlePermanentlyDeleteMembers}
             onRestoreMembers={handleRestoreMembers}
             onRestoreGroups={handleRestoreGroups}
-            onSendMessage={handleSendMessage}
-            onDeleteMessage={handleDeleteMessage}
-            onForwardMessages={handleForwardMessages}
+            onSendMessage={
+              selectedChat?.kind === "announcement"
+                ? undefined
+                : handleSendMessage
+            }
+            onDeleteMessage={
+              selectedChat?.kind === "announcement"
+                ? undefined
+                : handleDeleteMessage
+            }
+            onForwardMessages={
+              selectedChat?.kind === "announcement"
+                ? undefined
+                : handleForwardMessages
+            }
             onCreateGroup={handleCreateGroup}
             onAddGroupMembers={handleAddGroupMembers}
             onUpdateProfile={handleUpdateProfile}
