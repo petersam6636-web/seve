@@ -147,6 +147,7 @@ interface RightPanelProps {
 }
 
 type PreferenceKey = keyof ChatPreferences;
+type MessageSelectionMode = "forward" | "for-me" | "permanently";
 
 interface MessageMenuAnchor {
   element: HTMLElement;
@@ -539,9 +540,10 @@ export default function RightPanel({
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [isStatusOverlayOpen, setIsStatusOverlayOpen] = useState(false);
   const [isForwardDialogOpen, setIsForwardDialogOpen] = useState(false);
-  const [isSelectingForwardMessages, setIsSelectingForwardMessages] =
-    useState(false);
-  const [forwardingMessageIds, setForwardingMessageIds] = useState<string[]>([]);
+  const [messageSelectionMode, setMessageSelectionMode] =
+    useState<MessageSelectionMode | null>(null);
+  const isSelectingMessages = messageSelectionMode !== null;
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [forwardRecipientIds, setForwardRecipientIds] = useState<string[]>([]);
   const [forwardNotice, setForwardNotice] = useState<{
     kind: "pending" | "success" | "partial" | "error";
@@ -582,8 +584,9 @@ export default function RightPanel({
   const [selectedNewGroupMembers, setSelectedNewGroupMembers] = useState<string[]>([]);
   const [groupActionError, setGroupActionError] = useState<string | null>(null);
   const [contextMenuMessageId, setContextMenuMessageId] = useState<string | null>(null);
-  const [pendingPermanentDeleteId, setPendingPermanentDeleteId] =
-    useState<string | null>(null);
+  const [pendingPermanentDeleteIds, setPendingPermanentDeleteIds] =
+    useState<string[]>([]);
+  const [isDeletingMessages, setIsDeletingMessages] = useState(false);
   const [messageMenuAnchor, setMessageMenuAnchor] =
     useState<MessageMenuAnchor | null>(null);
   const [messageMenuPosition, setMessageMenuPosition] =
@@ -609,8 +612,7 @@ export default function RightPanel({
       view === "settings" &&
       (isProfileEditorOpen ||
         Boolean(profileCropSource) ||
-        Boolean(expandedPhoto) ||
-        pendingPermanentMemberDeleteIds.length > 0);
+        Boolean(expandedPhoto));
     onOverlayVisibilityChange?.(
       settingsOverlayOpen || isStatusOverlayOpen || isForwardDialogOpen
     );
@@ -619,7 +621,6 @@ export default function RightPanel({
     isProfileEditorOpen,
     isStatusOverlayOpen,
     isForwardDialogOpen,
-    pendingPermanentMemberDeleteIds,
     onOverlayVisibilityChange,
     profileCropSource,
     view,
@@ -688,7 +689,7 @@ export default function RightPanel({
       !isProfileEditorOpen &&
       !isGroupInfoOpen &&
       !isForwardDialogOpen &&
-      !isSelectingForwardMessages &&
+      !isSelectingMessages &&
       pendingPermanentMemberDeleteIds.length === 0 &&
       !profileCropSource &&
       !expandedPhoto
@@ -711,9 +712,10 @@ export default function RightPanel({
         setBlockedMembersError(null);
       } else if (isForwardDialogOpen) {
         setIsForwardDialogOpen(false);
-      } else if (isSelectingForwardMessages) {
-        setIsSelectingForwardMessages(false);
-        setForwardingMessageIds([]);
+      } else if (isSelectingMessages) {
+        setMessageSelectionMode(null);
+        setSelectedMessageIds([]);
+        setForwardRecipientIds([]);
       } else if (isProfileEditorOpen) {
         setIsProfileEditorOpen(false);
         setProfileName(currentUser.name);
@@ -732,6 +734,7 @@ export default function RightPanel({
     isProfileEditorOpen,
     pendingPermanentMemberDeleteIds,
     isDeletingBlockedMembers,
+    isSelectingMessages,
     profileCropSource,
     expandedPhoto,
     selectedProfileId,
@@ -759,9 +762,11 @@ export default function RightPanel({
     setGroupActionError(null);
     setContextMenuMessageId(null);
     setIsForwardDialogOpen(false);
-    setIsSelectingForwardMessages(false);
-    setForwardingMessageIds([]);
-    setPendingPermanentDeleteId(null);
+    setMessageSelectionMode(null);
+    setSelectedMessageIds([]);
+    setPendingPermanentDeleteIds([]);
+    setIsDeletingMessages(false);
+    setForwardRecipientIds([]);
     setMessageMenuAnchor(null);
     setMessageMenuPosition(null);
     setMessageActionError(null);
@@ -891,18 +896,18 @@ export default function RightPanel({
   );
 
   useEffect(() => {
-    if (!pendingPermanentDeleteId) return;
+    if (pendingPermanentDeleteIds.length === 0) return;
 
     cancelDeleteButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && deletingMessageId !== pendingPermanentDeleteId) {
-        setPendingPermanentDeleteId(null);
+      if (event.key === "Escape" && !isDeletingMessages) {
+        setPendingPermanentDeleteIds([]);
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [pendingPermanentDeleteId, deletingMessageId]);
+  }, [pendingPermanentDeleteIds.length, isDeletingMessages]);
 
   const openMessageActions = (
     messageId: string,
@@ -986,13 +991,56 @@ export default function RightPanel({
     });
   };
 
-  const confirmPermanentDelete = async () => {
-    if (!pendingPermanentDeleteId) return;
-    const deleted = await deleteMessage(
-      pendingPermanentDeleteId,
-      "permanently"
+  const deleteSelectedMessages = async (
+    mode: "for-me" | "permanently",
+    messageIds: string[]
+  ) => {
+    if (messageIds.length === 0 || isDeletingMessages) return [];
+
+    setIsDeletingMessages(true);
+    setMessageActionError(null);
+    const failedIds: string[] = [];
+    for (const messageId of messageIds) {
+      if (!(await deleteMessage(messageId, mode))) {
+        failedIds.push(messageId);
+      }
+    }
+    setIsDeletingMessages(false);
+
+    if (failedIds.length > 0) {
+      setSelectedMessageIds(failedIds);
+      setMessageActionError(
+        `${failedIds.length} message${
+          failedIds.length === 1 ? "" : "s"
+        } could not be deleted. You can retry the selected messages.`
+      );
+      return failedIds;
+    }
+
+    return failedIds;
+  };
+
+  const deleteSelectedMessagesForMe = async () => {
+    if (messageSelectionMode !== "for-me") return;
+    const failedIds = await deleteSelectedMessages(
+      "for-me",
+      [...selectedMessageIds]
     );
-    if (deleted) setPendingPermanentDeleteId(null);
+    if (failedIds.length === 0) cancelMessageSelection();
+  };
+
+  const confirmPermanentDelete = async () => {
+    if (pendingPermanentDeleteIds.length === 0 || isDeletingMessages) return;
+    const failedIds = await deleteSelectedMessages(
+      "permanently",
+      [...pendingPermanentDeleteIds]
+    );
+    if (failedIds.length === 0) {
+      setPendingPermanentDeleteIds([]);
+      cancelMessageSelection();
+    } else {
+      setPendingPermanentDeleteIds(failedIds);
+    }
   };
 
   const confirmPermanentMemberDelete = async () => {
@@ -1031,32 +1079,53 @@ export default function RightPanel({
     setMessageMenuPosition(null);
   };
 
-  const startForwardSelection = (messageId: string) => {
+  const startMessageSelection = (
+    messageId: string,
+    mode: MessageSelectionMode
+  ) => {
     closeMessageActions();
-    setIsSelectingForwardMessages(true);
-    setForwardingMessageIds([messageId]);
+    setMessageSelectionMode(mode);
+    setSelectedMessageIds([messageId]);
     setForwardRecipientIds([]);
     setMessageActionError(null);
     setIsForwardDialogOpen(false);
   };
 
-  const toggleForwardMessage = (messageId: string) => {
-    setForwardingMessageIds((current) =>
+  const toggleSelectedMessage = (messageId: string) => {
+    if (
+      messageSelectionMode === "permanently" &&
+      !optimisticMessages.some(
+        (message) =>
+          message.id === messageId && message.sender_id === currentUser.id
+      )
+    ) {
+      return;
+    }
+
+    setSelectedMessageIds((current) =>
       current.includes(messageId)
         ? current.filter((id) => id !== messageId)
         : [...current, messageId]
     );
   };
 
-  const cancelForwardSelection = () => {
-    setIsSelectingForwardMessages(false);
+  const cancelMessageSelection = () => {
+    setMessageSelectionMode(null);
     setIsForwardDialogOpen(false);
-    setForwardingMessageIds([]);
+    setSelectedMessageIds([]);
     setForwardRecipientIds([]);
+    setPendingPermanentDeleteIds([]);
+    setMessageActionError(null);
   };
 
   const openForwardRecipients = () => {
-    if (forwardingMessageIds.length === 0 || !onForwardMessages) return;
+    if (
+      messageSelectionMode !== "forward" ||
+      selectedMessageIds.length === 0 ||
+      !onForwardMessages
+    ) {
+      return;
+    }
     setForwardRecipientIds([]);
     setIsForwardDialogOpen(true);
   };
@@ -1079,13 +1148,19 @@ export default function RightPanel({
   };
 
   const startForwarding = () => {
-    if (!onForwardMessages || forwardingMessageIds.length === 0) return;
+    if (
+      !onForwardMessages ||
+      messageSelectionMode !== "forward" ||
+      selectedMessageIds.length === 0
+    ) {
+      return;
+    }
 
-    const messageIds = [...forwardingMessageIds];
+    const messageIds = [...selectedMessageIds];
     const recipientIds = [...forwardRecipientIds];
     setIsForwardDialogOpen(false);
-    setIsSelectingForwardMessages(false);
-    setForwardingMessageIds([]);
+    setMessageSelectionMode(null);
+    setSelectedMessageIds([]);
     setForwardRecipientIds([]);
     setForwardNotice({
       kind: "pending",
@@ -2750,11 +2825,11 @@ export default function RightPanel({
             : "bg-white"
         }`}
       >
-        {isSelectingForwardMessages ? (
+        {isSelectingMessages ? (
           <>
             <button
               type="button"
-              onClick={cancelForwardSelection}
+              onClick={cancelMessageSelection}
               aria-label="Cancel message selection"
               className={`flex size-10 shrink-0 items-center justify-center rounded-full transition ${
                 isDark
@@ -2768,17 +2843,45 @@ export default function RightPanel({
               aria-live="polite"
               className="min-w-0 flex-1 truncate text-base font-bold"
             >
-              {forwardingMessageIds.length} selected
+              {selectedMessageIds.length} selected
             </h2>
-            <button
-              type="button"
-              disabled={forwardingMessageIds.length === 0 || !onForwardMessages}
-              onClick={openForwardRecipients}
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#7C3AED] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-[#7C3AED]/20 transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Forward size={18} />
-              <span>Forward</span>
-            </button>
+            {messageSelectionMode === "forward" && (
+              <button
+                type="button"
+                disabled={selectedMessageIds.length === 0 || !onForwardMessages}
+                onClick={openForwardRecipients}
+                className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#7C3AED] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-[#7C3AED]/20 transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Forward size={18} />
+                <span>Forward</span>
+              </button>
+            )}
+            {messageSelectionMode === "for-me" && (
+              <button
+                type="button"
+                disabled={selectedMessageIds.length === 0 || isDeletingMessages}
+                onClick={() => void deleteSelectedMessagesForMe()}
+                aria-label="Delete selected messages for me"
+                title="Delete for me"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
+            {messageSelectionMode === "permanently" && (
+              <button
+                type="button"
+                disabled={selectedMessageIds.length === 0 || isDeletingMessages}
+                onClick={() =>
+                  setPendingPermanentDeleteIds([...selectedMessageIds])
+                }
+                aria-label="Permanently delete selected messages"
+                title="Delete permanently"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -3046,58 +3149,69 @@ export default function RightPanel({
                     ? "File attachment"
                     : "");
               const hasCopyableContent = Boolean(message.content?.trim());
+              const isMessageSelectable =
+                messageSelectionMode !== "permanently" || isMine;
 
               return (
                 <div
                   key={message.id}
-                  role={isSelectingForwardMessages ? "checkbox" : undefined}
-                  aria-checked={
-                    isSelectingForwardMessages
-                      ? forwardingMessageIds.includes(message.id)
+                  role={
+                    isSelectingMessages && isMessageSelectable
+                      ? "checkbox"
                       : undefined
                   }
-                  tabIndex={isSelectingForwardMessages ? 0 : undefined}
+                  aria-checked={
+                    isSelectingMessages && isMessageSelectable
+                      ? selectedMessageIds.includes(message.id)
+                      : undefined
+                  }
+                  tabIndex={
+                    isSelectingMessages && isMessageSelectable ? 0 : undefined
+                  }
                   onClick={(event) => {
-                    if (!isSelectingForwardMessages) return;
+                    if (!isSelectingMessages || !isMessageSelectable) return;
                     if (
                       event.target instanceof Element &&
                       event.target.closest("button, a")
                     ) {
                       return;
                     }
-                    toggleForwardMessage(message.id);
+                    toggleSelectedMessage(message.id);
                   }}
                   onKeyDown={(event) => {
                     if (
-                      isSelectingForwardMessages &&
+                      isSelectingMessages &&
+                      isMessageSelectable &&
                       (event.key === " " || event.key === "Enter")
                     ) {
                       event.preventDefault();
-                      toggleForwardMessage(message.id);
+                      toggleSelectedMessage(message.id);
                     }
                   }}
                   className={
-                    isSelectingForwardMessages
-                      ? `relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
-                          forwardingMessageIds.includes(message.id)
+                    isSelectingMessages
+                      ? `relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                          selectedMessageIds.includes(message.id)
                             ? isDark
-                              ? "border-[#A78BFA] bg-[#7C3AED]/20"
-                              : "border-[#7C3AED]/40 bg-[#7C3AED]/10"
-                            : isDark
-                              ? "border-transparent hover:bg-white/[0.04]"
-                              : "border-transparent hover:bg-[#7C3AED]/[0.04]"
+                              ? "bg-[#7C3AED]/20"
+                              : "bg-[#7C3AED]/10"
+                            : isMessageSelectable
+                              ? "bg-transparent hover:bg-[#7C3AED]/[0.06]"
+                              : "cursor-not-allowed opacity-60"
                         }`
                       : `relative flex ${
                           isMine ? "justify-end" : "justify-start"
                         }`
                   }
                 >
-                  {isSelectingForwardMessages && (
+                  {isSelectingMessages && (
                     <span
                       aria-hidden="true"
                       className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition ${
-                        forwardingMessageIds.includes(message.id)
+                        selectedMessageIds.includes(message.id)
                           ? "border-[#7C3AED] bg-[#7C3AED] text-white"
+                          : !isMessageSelectable
+                            ? "border-transparent text-transparent"
                           : isDark
                             ? "border-[#655781] text-transparent"
                             : "border-[#B8ACC9] text-transparent"
@@ -3108,7 +3222,7 @@ export default function RightPanel({
                   )}
                   <div
                     className={
-                      isSelectingForwardMessages
+                      isSelectingMessages
                         ? `flex w-full min-w-0 flex-col ${
                             isMine ? "items-end" : "items-start"
                           }`
@@ -3130,7 +3244,7 @@ export default function RightPanel({
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"
                       }`}
                       onPointerDown={(event) => {
-                        if (isSelectingForwardMessages) return;
+                        if (isSelectingMessages) return;
                         if (event.pointerType === "mouse" && event.button !== 0) {
                           return;
                         }
@@ -3145,7 +3259,7 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
-                        if (isSelectingForwardMessages) return;
+                        if (isSelectingMessages) return;
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -3234,7 +3348,9 @@ export default function RightPanel({
                           )}
                           <button
                             type="button"
-                            onClick={() => startForwardSelection(message.id)}
+                            onClick={() =>
+                              startMessageSelection(message.id, "forward")
+                            }
                             className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                               isDark
                                 ? "hover:bg-white/[0.07]"
@@ -3244,38 +3360,36 @@ export default function RightPanel({
                             <Forward size={15} />
                             Forward
                           </button>
-                          {chat.kind !== "group" && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={deletingMessageId === message.id}
-                                onClick={() =>
-                                  void deleteMessage(message.id, "for-me")
-                                }
-                                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
-                                  isDark
-                                    ? "hover:bg-white/[0.07]"
-                                    : "hover:bg-[#F1EDFA]"
-                                }`}
-                              >
-                                <Trash2 size={15} />
-                                Delete for me
-                              </button>
-                              {isMine && (
-                                <button
-                                  type="button"
-                                  disabled={deletingMessageId === message.id}
-                                  onClick={() => {
-                                    setPendingPermanentDeleteId(message.id);
-                                    closeMessageActions();
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
-                                >
-                                  <Trash2 size={15} />
-                                  Delete permanently
-                                </button>
-                              )}
-                            </>
+                          <button
+                            type="button"
+                            disabled={deletingMessageId === message.id}
+                            onClick={() =>
+                              startMessageSelection(message.id, "for-me")
+                            }
+                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
+                              isDark
+                                ? "hover:bg-white/[0.07]"
+                                : "hover:bg-[#F1EDFA]"
+                            }`}
+                          >
+                            <Trash2 size={15} />
+                            Delete for me
+                          </button>
+                          {isMine && (
+                            <button
+                              type="button"
+                              disabled={deletingMessageId === message.id}
+                              onClick={() =>
+                                startMessageSelection(
+                                  message.id,
+                                  "permanently"
+                                )
+                              }
+                              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 size={15} />
+                              Delete permanently
+                            </button>
                           )}
                         </div>
                       )}
@@ -3355,7 +3469,7 @@ export default function RightPanel({
         </div>
       </div>
 
-      {onSendMessage && !isSelectingForwardMessages ? (
+      {onSendMessage ? (
         <>
           {sendError && (
             <div className="border-t border-red-200 bg-red-50 px-5 py-2 text-xs text-red-600">
@@ -3447,7 +3561,7 @@ export default function RightPanel({
             />
           </div>
         </>
-      ) : isSelectingForwardMessages ? null : (
+      ) : (
         <div
           className={`shrink-0 px-5 py-4 text-center text-xs ${
             isDark
@@ -3481,8 +3595,8 @@ export default function RightPanel({
             <header className="flex items-start justify-between gap-4 border-b border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:p-6">
               <div>
                 <h2 id="forward-messages-title" className="text-lg font-bold">
-                  Forward {forwardingMessageIds.length}{" "}
-                  {forwardingMessageIds.length === 1 ? "message" : "messages"}
+                  Forward {selectedMessageIds.length}{" "}
+                  {selectedMessageIds.length === 1 ? "message" : "messages"}
                 </h2>
                 <p className={`mt-1 text-sm ${subtleText}`}>
                   Choose people to receive these messages.
@@ -3595,15 +3709,15 @@ export default function RightPanel({
         </div>
       )}
 
-      {pendingPermanentDeleteId && (
+      {pendingPermanentDeleteIds.length > 0 && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4"
           onClick={(event) => {
             if (
               event.target === event.currentTarget &&
-              deletingMessageId !== pendingPermanentDeleteId
+              !isDeletingMessages
             ) {
-              setPendingPermanentDeleteId(null);
+              setPendingPermanentDeleteIds([]);
             }
           }}
         >
@@ -3619,7 +3733,8 @@ export default function RightPanel({
             }`}
           >
             <h2 id="delete-message-title" className="text-base font-bold">
-              Delete this message?
+              Delete {pendingPermanentDeleteIds.length}{" "}
+              {pendingPermanentDeleteIds.length === 1 ? "message" : "messages"}?
             </h2>
             <p
               id="delete-message-description"
@@ -3639,9 +3754,9 @@ export default function RightPanel({
               <button
                 ref={cancelDeleteButtonRef}
                 type="button"
-                disabled={deletingMessageId === pendingPermanentDeleteId}
+                disabled={isDeletingMessages}
                 onClick={() => {
-                  setPendingPermanentDeleteId(null);
+                  setPendingPermanentDeleteIds([]);
                   setMessageActionError(null);
                 }}
                 className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
@@ -3655,15 +3770,15 @@ export default function RightPanel({
               <button
                 type="button"
                 disabled={
-                  deletingMessageId === pendingPermanentDeleteId ||
+                  isDeletingMessages ||
                   !onDeleteMessage
                 }
                 onClick={() => void confirmPermanentDelete()}
                 className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {deletingMessageId === pendingPermanentDeleteId
+                {isDeletingMessages
                   ? "Deleting..."
-                  : "Delete for everyone"}
+                  : `Delete ${pendingPermanentDeleteIds.length} for everyone`}
               </button>
             </div>
           </div>

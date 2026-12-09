@@ -1227,6 +1227,30 @@ export async function markGroupConversationAsRead(
   }
 }
 
+export async function getGroupReadMessageIds(
+  messageIds: string[],
+  senderId: string
+): Promise<Set<string>> {
+  const uniqueMessageIds = [
+    ...new Set(messageIds.filter((messageId) => messageId.trim())),
+  ];
+  if (uniqueMessageIds.length === 0) return new Set();
+
+  const { data, error } = await supabase
+    .from(TABLES.CONVERSATION_MESSAGE_READS)
+    .select("message_id, user_id")
+    .in("message_id", uniqueMessageIds)
+    .eq("is_read", true)
+    .neq("user_id", senderId);
+
+  if (error) {
+    console.error("Could not load group message read receipts:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  return new Set((data ?? []).map(({ message_id }) => message_id));
+}
+
 export async function sendConversationMessage(
   conversationId: string,
   senderId: string,

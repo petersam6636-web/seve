@@ -21,6 +21,7 @@ import {
 import {
   getConversation,
   getGroupConversation,
+  getGroupReadMessageIds,
   addGroupMembers,
   getGroupMembershipsForUser,
   getMembersForUser,
@@ -116,7 +117,8 @@ function isBlockedMember(member: Member): boolean {
 
 function toChatMessage(
   message: Message,
-  currentUserId: string
+  currentUserId: string,
+  isGroupConversation = false
 ): ChatMessageItem | null {
   const isMine = message.sender_id === currentUserId;
   if (isMine ? message.user_delete : message.link_delete) return null;
@@ -128,18 +130,40 @@ function toChatMessage(
     content: message.content,
     attachments: getMessageAttachments(message),
     created_at: message.created_at,
-    delivery_status: message.is_read ? "read" : undefined,
+    delivery_status: isGroupConversation
+      ? undefined
+      : message.is_read
+        ? "read"
+        : undefined,
     sender_name: message.name ?? null,
   };
 }
 
 function toVisibleChatMessages(
   messages: Message[],
-  currentUserId: string
+  currentUserId: string,
+  isGroupConversation = false
 ): ChatMessageItem[] {
   return messages
-    .map((message) => toChatMessage(message, currentUserId))
+    .map((message) =>
+      toChatMessage(message, currentUserId, isGroupConversation)
+    )
     .filter((message): message is ChatMessageItem => message !== null);
+}
+
+function applyGroupReadStatuses(
+  messages: ChatMessageItem[],
+  senderId: string,
+  readMessageIds: ReadonlySet<string>
+): ChatMessageItem[] {
+  return messages.map((message) =>
+    message.sender_id === senderId
+      ? {
+          ...message,
+          delivery_status: readMessageIds.has(message.id) ? "read" : "sent",
+        }
+      : message
+  );
 }
 
 export default function HomePage({
@@ -332,7 +356,7 @@ export default function HomePage({
         const leftHasUnread = (left.unreadCount ?? 0) > 0;
         const rightHasUnread = (right.unreadCount ?? 0) > 0;
         if (leftHasUnread !== rightHasUnread) {
-          return rightHasUnread ? 1 : -1;
+          return leftHasUnread ? -1 : 1;
         }
 
         const activityDifference =
@@ -418,11 +442,39 @@ export default function HomePage({
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const messageCacheRef = useRef(new Map<string, ChatMessageItem[]>());
   const isRealtimeOffline =
     unreadError === LIVE_CHAT_LIST_ERROR ||
     activityError === LIVE_CHAT_LIST_ERROR ||
     messagesError === LIVE_MESSAGE_ERROR;
+
+  const refreshGroupReadStatuses = useCallback(async () => {
+    const ownMessageIds = messagesRef.current
+      .filter((message) => message.sender_id === authenticatedUserId)
+      .map((message) => message.id);
+    if (ownMessageIds.length === 0) return;
+
+    const queriedMessageIds = new Set(ownMessageIds);
+    const readMessageIds = await getGroupReadMessageIds(
+      ownMessageIds,
+      authenticatedUserId
+    );
+    setMessages((current) =>
+      current.map((message) =>
+        message.sender_id === authenticatedUserId &&
+        queriedMessageIds.has(message.id)
+          ? {
+              ...message,
+              delivery_status: readMessageIds.has(message.id)
+                ? "read"
+                : "sent",
+            }
+          : message
+      )
+    );
+  }, [authenticatedUserId]);
 
   useEffect(() => {
     if (!selectedChatId || conversationUserId !== selectedChatId) return;
@@ -889,10 +941,12 @@ export default function HomePage({
         if (!active) return;
         setConversationId(conversation.conversation_id);
         setConversationUserId(selectedChatId);
+        const isGroupConversation = selectedChat?.kind === "group";
         const sortedMessages = (conversationMessages: Message[]) =>
           toVisibleChatMessages(
             conversationMessages,
-            authenticatedUserId
+            authenticatedUserId,
+            isGroupConversation
           ).sort(
             (left, right) =>
               new Date(left.created_at).getTime() -
@@ -905,9 +959,16 @@ export default function HomePage({
         );
 
         try {
-          if (selectedChat?.kind === "group") {
+          let groupReadMessageIds = new Set<string>();
+          if (isGroupConversation) {
             await markGroupConversationAsRead(
               conversation.messages.map((message) => message.id),
+              authenticatedUserId
+            );
+            groupReadMessageIds = await getGroupReadMessageIds(
+              conversation.messages
+                .filter((message) => message.sender_id === authenticatedUserId)
+                .map((message) => message.id),
               authenticatedUserId
             );
           } else {
@@ -919,15 +980,19 @@ export default function HomePage({
           if (!active) return;
 
           setMessages(
-            sortedMessages(
-              selectedChat?.kind === "group"
-                ? conversation.messages
-                : conversation.messages.map((message) =>
+            isGroupConversation
+              ? applyGroupReadStatuses(
+                  sortedMessages(conversation.messages),
+                  authenticatedUserId,
+                  groupReadMessageIds
+                )
+              : sortedMessages(
+                  conversation.messages.map((message) =>
                     message.sender_id === authenticatedUserId
                       ? message
                       : { ...message, is_read: true }
                   )
-            )
+                )
           );
           void getUnreadConversationSummaries(authenticatedUserId)
             .then((summaries) => {
@@ -998,7 +1063,12 @@ export default function HomePage({
           void hydrateRealtimeMessage(payload.new)
             .then((message: Message) => {
               if (!active) return;
-              const visibleMessage = toChatMessage(message, authenticatedUserId);
+              const isGroupConversation = selectedChat?.kind === "group";
+              const visibleMessage = toChatMessage(
+                message,
+                authenticatedUserId,
+                isGroupConversation
+              );
               if (!visibleMessage) return;
               if (selectedChatId) {
                 updateChatActivity(selectedChatId, message);
@@ -1055,6 +1125,60 @@ export default function HomePage({
             });
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "conversations",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          if (!active || selectedChat?.kind === "group") return;
+
+          void hydrateRealtimeMessage(payload.new)
+            .then((message) => {
+              if (!active) return;
+              const visibleMessage = toChatMessage(
+                message,
+                authenticatedUserId
+              );
+              setMessages((current) =>
+                visibleMessage
+                  ? current.map((item) =>
+                      item.id === message.id ? visibleMessage : item
+                    )
+                  : current.filter((item) => item.id !== message.id)
+              );
+            })
+            .catch((error: unknown) => {
+              if (!active) return;
+              console.error("Could not refresh a message read receipt:", error);
+              setUnreadError(
+                error instanceof Error ? error.message : String(error)
+              );
+            });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "conversation_message_reads",
+        },
+        () => {
+          if (!active || selectedChat?.kind !== "group") return;
+
+          void refreshGroupReadStatuses().catch((error: unknown) => {
+            if (!active) return;
+            console.error("Could not refresh group read receipts:", error);
+            setUnreadError(
+              error instanceof Error ? error.message : String(error)
+            );
+          });
+        }
+      )
       .subscribe((status) => {
         if (!active) return;
 
@@ -1077,6 +1201,7 @@ export default function HomePage({
     selectedChatId,
     selectedChat?.kind,
     updateChatActivity,
+    refreshGroupReadStatuses,
   ]);
 
   // ==========================================
@@ -1148,7 +1273,8 @@ export default function HomePage({
       );
       const visibleMessages = toVisibleChatMessages(
         hydratedGroupMessages,
-        authenticatedUserId
+        authenticatedUserId,
+        true
       );
 
       const latestGroupMessage = mostRecentMessage(groupMessages);
@@ -1181,7 +1307,11 @@ export default function HomePage({
       payload
     );
     updateChatActivity(recipientUserId, sentMessage);
-    const visibleMessage = toChatMessage(sentMessage, authenticatedUserId);
+    const visibleMessage = toChatMessage(
+      sentMessage,
+      authenticatedUserId,
+      false
+    );
     if (visibleMessage) {
       setMessages((current) =>
         current.some((message) => message.id === visibleMessage.id)
