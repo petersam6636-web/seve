@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
+import Loading from "./Loading";
 import { playSentSound } from "@/components/PlaySound";
 import StatusPage from "@/components/status/StatusPage";
 import type {
@@ -65,6 +66,8 @@ interface RightPanelProps {
   blockedMembers?: Member[];
 
   blockedGroups?: ConversationGroup[];
+
+  membersError?: string | null;
 
   groupMemberIds?: string[];
 
@@ -107,6 +110,8 @@ interface RightPanelProps {
   onPermanentlyDeleteMembers?: (memberIds: string[]) => Promise<void>;
 
   onRestoreMembers?: (memberIds: string[]) => Promise<void>;
+
+  onRestoreGroups?: (groupIds: string[]) => Promise<void>;
 
   onSendMessage?: (
     recipientUserId: string,
@@ -487,6 +492,7 @@ export default function RightPanel({
   members,
   blockedMembers = [],
   blockedGroups = [],
+  membersError,
   groupMemberIds,
   groupMembersError,
   chat,
@@ -508,6 +514,7 @@ export default function RightPanel({
   onSelectGroupChat,
   onPermanentlyDeleteMembers,
   onRestoreMembers,
+  onRestoreGroups,
   onSendMessage,
   onDeleteMessage,
   onForwardMessages,
@@ -592,7 +599,12 @@ export default function RightPanel({
     useState<string[]>([]);
   const [isDeletingBlockedMembers, setIsDeletingBlockedMembers] =
     useState(false);
-  const [isRestoringBlockedMember, setIsRestoringBlockedMember] =
+  const [pendingBlockedRestore, setPendingBlockedRestore] = useState<{
+    kind: "member" | "group";
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isRestoringBlockedItem, setIsRestoringBlockedItem] =
     useState(false);
   const [blockedMembersError, setBlockedMembersError] = useState<string | null>(
     null
@@ -1102,22 +1114,31 @@ export default function RightPanel({
     }
   };
 
-  const restoreBlockedMember = async (memberId: string) => {
-    if (!onRestoreMembers || isRestoringBlockedMember) return;
+  const confirmBlockedRestore = async () => {
+    if (!pendingBlockedRestore || isRestoringBlockedItem) return;
+    const restore =
+      pendingBlockedRestore.kind === "member"
+        ? onRestoreMembers
+        : onRestoreGroups;
+    if (!restore) return;
 
-    setIsRestoringBlockedMember(true);
+    setIsRestoringBlockedItem(true);
     setBlockedMembersError(null);
     try {
-      await onRestoreMembers([memberId]);
+      await restore([pendingBlockedRestore.id]);
+      setPendingBlockedRestore(null);
     } catch (error) {
-      console.error("Could not restore the blocked member:", error);
+      console.error(
+        `Could not restore the blocked ${pendingBlockedRestore.kind}:`,
+        error
+      );
       setBlockedMembersError(
         error instanceof Error
           ? error.message
-          : "The member could not be restored."
+          : `The ${pendingBlockedRestore.kind} could not be restored.`
       );
     } finally {
-      setIsRestoringBlockedMember(false);
+      setIsRestoringBlockedItem(false);
     }
   };
 
@@ -1560,6 +1581,15 @@ export default function RightPanel({
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 pb-28 md:p-8 md:pb-8">
           <div className="mx-auto max-w-3xl space-y-7">
+            {membersError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+              >
+                Could not refresh members and groups: {membersError}
+              </p>
+            )}
+
             {/* PROFILE */}
 
             <section>
@@ -2263,14 +2293,21 @@ export default function RightPanel({
                         </div>
                         <button
                           type="button"
-                          disabled={!onRestoreMembers || isRestoringBlockedMember}
-                          onClick={() => void restoreBlockedMember(member.user_id)}
+                          disabled={!onRestoreMembers || isRestoringBlockedItem}
+                          onClick={() => {
+                            setBlockedMembersError(null);
+                            setPendingBlockedRestore({
+                              kind: "member",
+                              id: member.user_id,
+                              name,
+                            });
+                          }}
                           aria-label={`Restore ${name}`}
                           title="Restore member"
                           className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
                             isDark
-                              ? "text-emerald-300 hover:bg-emerald-400/10"
-                              : "text-emerald-700 hover:bg-emerald-50"
+                              ? "text-[#C4B5FD] hover:bg-violet-400/10"
+                              : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                           }`}
                         >
                           <RotateCcw size={17} />
@@ -2370,6 +2407,27 @@ export default function RightPanel({
                       </div>
                       <button
                         type="button"
+                        disabled={!onRestoreGroups || isRestoringBlockedItem}
+                        onClick={() => {
+                          setBlockedMembersError(null);
+                          setPendingBlockedRestore({
+                            kind: "group",
+                            id: group.id,
+                            name: group.name,
+                          });
+                        }}
+                        aria-label={`Restore ${group.name}`}
+                        title="Restore group"
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isDark
+                            ? "text-[#C4B5FD] hover:bg-violet-400/10"
+                            : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        <RotateCcw size={17} />
+                      </button>
+                      <button
+                        type="button"
                         disabled={!onSelectGroupChat}
                         onClick={() => onSelectGroupChat?.(group.id)}
                         aria-label={`Open ${group.name} group chat`}
@@ -2461,6 +2519,79 @@ export default function RightPanel({
             </section>
           </div>
         </div>
+        {pendingBlockedRestore && (
+          <div
+            className="fixed inset-0 z-[210] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            onClick={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                !isRestoringBlockedItem
+              ) {
+                setPendingBlockedRestore(null);
+                setBlockedMembersError(null);
+              }
+            }}
+          >
+            <section
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="restore-blocked-item-title"
+              aria-describedby="restore-blocked-item-description"
+              className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
+                isDark
+                  ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                  : "border-[#E8E2F0] bg-white text-[#191329]"
+              }`}
+            >
+              <h2
+                id="restore-blocked-item-title"
+                className="text-base font-bold"
+              >
+                Restore {pendingBlockedRestore.name}?
+              </h2>
+              <p
+                id="restore-blocked-item-description"
+                className={`mt-2 text-sm leading-6 ${subtleText}`}
+              >
+                This {pendingBlockedRestore.kind} will return to your active
+                conversation list.
+              </p>
+              {blockedMembersError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200"
+                >
+                  {blockedMembersError}
+                </p>
+              )}
+              <div className="mt-5 flex justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={isRestoringBlockedItem}
+                  onClick={() => {
+                    setPendingBlockedRestore(null);
+                    setBlockedMembersError(null);
+                  }}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                    isDark
+                      ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                      : "text-[#706B80] hover:bg-[#F1EDFA]"
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isRestoringBlockedItem}
+                  onClick={() => void confirmBlockedRestore()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isRestoringBlockedItem ? "Restoring..." : "Restore"}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {pendingPermanentMemberDeleteIds.length > 0 && (
           <div
             className="fixed inset-0 z-[200] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
@@ -3228,26 +3359,10 @@ export default function RightPanel({
           </div>
 
           {isLoadingMessages ? (
-            <div className="space-y-5 py-4">
-              {[0, 1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className={`flex ${
-                    item % 2 === 0
-                      ? "justify-start"
-                      : "justify-end"
-                  }`}
-                >
-                  <div
-                    className={`h-16 w-52 animate-pulse rounded-2xl ${
-                      isDark
-                        ? "bg-[#151225]"
-                        : "bg-slate-200"
-                    }`}
-                  />
-                </div>
-              ))}
-            </div>
+            <Loading
+              label={`Loading conversation with ${chat?.title ?? "chat"}...`}
+              className="py-8"
+            />
           ) : messagesError && optimisticMessages.length === 0 ? (
             <div
               role="alert"

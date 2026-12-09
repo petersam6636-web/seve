@@ -38,6 +38,8 @@ interface LeftPanelProps {
 
   activityError?: string | null;
 
+  unreadError?: string | null;
+
   onSelectChat: (chatId: string) => void;
 
   onBlockMembers?: (memberIds: string[]) => Promise<void>;
@@ -146,6 +148,7 @@ export default function LeftPanel({
   isLoading = false,
   error,
   activityError,
+  unreadError,
   onSelectChat,
   onBlockMembers,
   onBlockGroups,
@@ -649,6 +652,14 @@ export default function LeftPanel({
           {blockMembersError}
         </p>
       )}
+      {unreadError && (
+        <p
+          role="alert"
+          className="mx-5 mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+        >
+          Could not refresh unread messages: {unreadError}
+        </p>
+      )}
 
       {/* CHAT FILTERS */}
 
@@ -955,8 +966,8 @@ export default function LeftPanel({
                           className={`shrink-0 text-[10px] ${
                             unread > 0
                               ? isDark
-                                ? "font-semibold text-emerald-300"
-                                : "font-semibold text-emerald-700"
+                                ? "font-semibold text-[#C4B5FD]"
+                                : "font-semibold text-[#6D28D9]"
                               : isDark
                                 ? "text-emerald-100/40"
                                 : "text-slate-400"
@@ -992,8 +1003,8 @@ export default function LeftPanel({
                             title={`${unread} unread messages`}
                             className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
                               isDark
-                                ? "bg-emerald-400 text-[#090714] shadow-sm shadow-emerald-400/25"
-                                : "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
+                                ? "bg-[#A78BFA] text-[#090714] shadow-sm shadow-violet-400/25"
+                                : "bg-[#7C3AED] text-white shadow-sm shadow-violet-600/25"
                             }`}
                           >
                             {unread > 99 ? "99+" : unread}

@@ -203,3 +203,44 @@ export async function deleteGroups(
 ): Promise<void> {
   await updateGroupMembershipStatus(params, "delete");
 }
+
+export async function restoreGroups({
+  userId,
+  groupIds,
+}: ManageGroupsParams): Promise<void> {
+  if (!userId) {
+    throw new Error("Login user ID is required.");
+  }
+  if (!Array.isArray(groupIds)) {
+    throw new Error("Group IDs must be provided as a list.");
+  }
+
+  const ids = [...new Set(groupIds.map((id) => id.trim().toLowerCase()))];
+  if (ids.some((id) => !userIdPattern.test(id))) {
+    throw new Error("One or more selected group IDs are invalid.");
+  }
+  if (ids.length === 0) return;
+
+  await assertAuthenticatedUser(userId);
+
+  const { data, error } = await supabase
+    .from(TABLES.USER_GROUPS)
+    .update({ block: false, deleted: false })
+    .eq("user_id", userId)
+    .eq("block", true)
+    .eq("deleted", false)
+    .in("group_id", ids)
+    .select("group_id");
+
+  if (error) {
+    console.error("Could not restore blocked groups:", error);
+    throw new Error(error.message);
+  }
+
+  const restoredGroupIds = new Set(
+    (data ?? []).map(({ group_id }) => group_id.toLowerCase())
+  );
+  if (ids.some((id) => !restoredGroupIds.has(id))) {
+    throw new Error("Some blocked groups could not be restored.");
+  }
+}

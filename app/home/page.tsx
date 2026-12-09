@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getMembers } from "@/lib/getMembers";
 import ChatHomePage from "./HomePage";
+import Loading from "./Loading";
 import type { ChatTheme, ChatUser, ChatView } from "./chat.types";
 
 interface HomeRouteProps {
@@ -37,7 +38,7 @@ function HomeLoading() {
       aria-busy="true"
       className="flex min-h-[100dvh] items-center justify-center bg-[#F8F7FC] text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]"
     >
-      <p className="text-sm opacity-70">Loading your conversations...</p>
+      <Loading label="Loading your conversations..." />
     </main>
   );
 }
