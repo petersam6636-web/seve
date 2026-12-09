@@ -7,7 +7,6 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
-  Video,
 } from "lucide-react";
 
 export type StatusAttachment = {
@@ -132,11 +131,6 @@ export default function StatusHome({
     (group) => group.user_id === currentUser.user_id
   );
   const ownHasStatus = Boolean(ownGroup?.statuses.length);
-  const latestOwnStatus =
-    ownHasStatus && ownGroup ? getLatestStatus(ownGroup) : null;
-  const latestOwnMedia = latestOwnStatus?.attachments.find(
-    (attachment) => attachment.kind === "media"
-  );
   const members = groups
     .filter(
       (group) =>
@@ -297,48 +291,6 @@ export default function StatusHome({
             </button>
           </div>
 
-          {ownHasStatus && ownGroup && latestOwnStatus && (
-            <button
-              type="button"
-              onClick={() => onOpenStatus(currentUser.user_id)}
-              className={`mt-5 flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition ${
-                isDark
-                  ? "border-[#302844] bg-[#090714]/70 hover:bg-[#201A35]"
-                  : "border-[#E8E2F0] bg-[#F8F7FC] hover:bg-[#F1EDFA]"
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <p className={`text-[10px] font-bold uppercase tracking-wide ${
-                  isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"
-                }`}>
-                  Latest status · {relativeTime(latestOwnStatus.created_at)}
-                </p>
-                <p className={`mt-1 line-clamp-2 text-sm ${
-                  isDark ? "text-[#F5F3FF]" : "text-[#191329]"
-                }`}>
-                  {latestOwnStatus.content?.trim() ||
-                    (latestOwnMedia?.type?.startsWith("video/")
-                      ? "Video status"
-                      : latestOwnMedia
-                        ? "Photo status"
-                        : "Status update")}
-                </p>
-              </div>
-              {latestOwnMedia?.signedUrl &&
-                (latestOwnMedia.type?.startsWith("video/") ? (
-                  <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#C4B5FD]">
-                    <Video size={20} />
-                  </span>
-                ) : (
-                  <img
-                    src={latestOwnMedia.signedUrl}
-                    alt=""
-                    className="size-12 shrink-0 rounded-xl object-cover"
-                  />
-                ))}
-            </button>
-          )}
-
           <div className={`mt-5 border-t pt-4 ${
             isDark ? "border-[#302844]" : "border-[#E8E2F0]"
           }`}>
@@ -430,9 +382,6 @@ export default function StatusHome({
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {members.map((group) => {
               const latest = getLatestStatus(group);
-              const latestMedia = latest.attachments.find(
-                (attachment) => attachment.kind === "media"
-              );
 
               return (
                 <button
@@ -496,32 +445,7 @@ export default function StatusHome({
                       </span>
                     </div>
 
-                    <div className="mt-2 flex min-h-10 items-center gap-2">
-                      <p className={`line-clamp-2 min-w-0 flex-1 text-[11px] leading-4 ${
-                        isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
-                      }`}>
-                        {latest.content?.trim() ||
-                          (latestMedia?.type?.startsWith("video/")
-                            ? "Video status"
-                            : latestMedia
-                              ? "Photo status"
-                              : "Status update")}
-                      </p>
-                      {latestMedia?.signedUrl &&
-                        (latestMedia.type?.startsWith("video/") ? (
-                          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#7C3AED]/10 text-[#7C3AED] dark:text-[#C4B5FD]">
-                            <Video size={18} />
-                          </span>
-                        ) : (
-                          <img
-                            src={latestMedia.signedUrl}
-                            alt=""
-                            className="size-10 shrink-0 rounded-xl object-cover"
-                          />
-                        ))}
-                    </div>
-
-                    <div className={`mt-3 h-1 overflow-hidden rounded-full ${
+                    <div className={`mt-4 h-1 overflow-hidden rounded-full ${
                       isDark ? "bg-white/[0.06]" : "bg-[#F1EDFA]"
                     }`}>
                       <div className={`h-full rounded-full transition-all ${

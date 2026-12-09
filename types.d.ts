@@ -57,6 +57,18 @@ export interface GetMembersResult {
 
 export type GetMembersResponse = GetMembersResult;
 
+export interface ForwardMessagesParams {
+  p_user_id: string;
+  p_message_ids: string[];
+  p_recipient_ids: string[];
+}
+
+export interface ForwardMessagesResult {
+  success: boolean;
+  recipients_processed: number;
+  messages_forwarded: number;
+}
+
 export interface ConversationGroupRecord {
   id: string;
   name: string;
@@ -369,6 +381,14 @@ export type Database = {
           p_user_ids: string[];
         };
         Returns: undefined;
+      };
+      forward_messages: {
+        Args: {
+          p_user_id: string;
+          p_message_ids: string[];
+          p_recipient_ids: string[];
+        };
+        Returns: Json;
       };
     };
     Enums: Record<string, never>;

@@ -33,10 +33,12 @@ import {
   sendConversationMessage,
   sendGroupMessage,
   deleteConversationMessage,
+  forwardMessages,
 } from "@/lib/conversation-service";
 import { createGroup } from "@/lib/actions/createGroup";
 import { updateCurrentProfile } from "@/lib/profile-service";
 import type { Message } from "@/types";
+import type { ForwardMessagesResult } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import BottomNavigation from "@/components/BottomNavigation";
 
@@ -1142,6 +1144,16 @@ export default function HomePage({
     }
   };
 
+  const handleForwardMessages = async (
+    messageIds: string[],
+    recipientIds: string[]
+  ): Promise<ForwardMessagesResult> =>
+    forwardMessages({
+      p_user_id: authenticatedUserId,
+      p_message_ids: messageIds,
+      p_recipient_ids: recipientIds,
+    });
+
   const handleCreateGroup = async (
     name: string,
     description: string,
@@ -1487,6 +1499,7 @@ export default function HomePage({
             onBack={handleBack}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
+            onForwardMessages={handleForwardMessages}
             onCreateGroup={handleCreateGroup}
             onAddGroupMembers={handleAddGroupMembers}
             onUpdateProfile={handleUpdateProfile}

@@ -24,6 +24,7 @@ import {
   Lock,
   LogOut,
   Copy,
+  Forward,
   Trash2,
   UploadCloud,
   Camera,
@@ -37,6 +38,7 @@ import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
 import { playSentSound } from "@/components/PlaySound";
 import StatusPage from "@/components/status/StatusPage";
 import type { Member } from "@/types";
+import type { ForwardMessagesResult } from "@/types";
 import type { UpdatedProfile } from "@/lib/profile-service";
 
 import type {
@@ -97,6 +99,11 @@ interface RightPanelProps {
     messageId: string,
     mode: "for-me" | "permanently"
   ) => Promise<void>;
+
+  onForwardMessages?: (
+    messageIds: string[],
+    recipientIds: string[]
+  ) => Promise<ForwardMessagesResult>;
 
   onCreateGroup?: (
     name: string,
@@ -473,6 +480,16 @@ export default function RightPanel({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [isStatusOverlayOpen, setIsStatusOverlayOpen] = useState(false);
+  const [isForwardDialogOpen, setIsForwardDialogOpen] = useState(false);
+  const [forwardDialogStep, setForwardDialogStep] = useState<
+    "messages" | "recipients"
+  >("messages");
+  const [forwardingMessageIds, setForwardingMessageIds] = useState<string[]>([]);
+  const [forwardRecipientIds, setForwardRecipientIds] = useState<string[]>([]);
+  const [forwardNotice, setForwardNotice] = useState<{
+    kind: "pending" | "success" | "partial" | "error";
+    message: string;
+  } | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
     null
   );
@@ -508,6 +525,7 @@ export default function RightPanel({
   const [messageMenuPosition, setMessageMenuPosition] =
     useState<MessageMenuPosition | null>(null);
   const [messageActionError, setMessageActionError] = useState<string | null>(null);
+  const [messageActionNotice, setMessageActionNotice] = useState<string | null>(null);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
@@ -526,11 +544,14 @@ export default function RightPanel({
     const settingsOverlayOpen =
       view === "settings" &&
       (isProfileEditorOpen || Boolean(profileCropSource) || Boolean(expandedPhoto));
-    onOverlayVisibilityChange?.(settingsOverlayOpen || isStatusOverlayOpen);
+    onOverlayVisibilityChange?.(
+      settingsOverlayOpen || isStatusOverlayOpen || isForwardDialogOpen
+    );
   }, [
     expandedPhoto,
     isProfileEditorOpen,
     isStatusOverlayOpen,
+    isForwardDialogOpen,
     onOverlayVisibilityChange,
     profileCropSource,
     view,
@@ -598,6 +619,7 @@ export default function RightPanel({
       !selectedProfileId &&
       !isProfileEditorOpen &&
       !isGroupInfoOpen &&
+      !isForwardDialogOpen &&
       !profileCropSource &&
       !expandedPhoto
     ) {
@@ -614,6 +636,8 @@ export default function RightPanel({
         setShowAddGroupMembers(false);
         setSelectedNewGroupMembers([]);
         setGroupActionError(null);
+      } else if (isForwardDialogOpen) {
+        setIsForwardDialogOpen(false);
       } else if (isProfileEditorOpen) {
         setIsProfileEditorOpen(false);
         setProfileName(currentUser.name);
@@ -628,6 +652,7 @@ export default function RightPanel({
   }, [
     currentUser.name,
     isGroupInfoOpen,
+    isForwardDialogOpen,
     isProfileEditorOpen,
     profileCropSource,
     expandedPhoto,
@@ -655,10 +680,12 @@ export default function RightPanel({
     setSelectedNewGroupMembers([]);
     setGroupActionError(null);
     setContextMenuMessageId(null);
+    setIsForwardDialogOpen(false);
     setPendingPermanentDeleteId(null);
     setMessageMenuAnchor(null);
     setMessageMenuPosition(null);
     setMessageActionError(null);
+    setMessageActionNotice(null);
     if (messageMenuTimer.current !== null) {
       window.clearTimeout(messageMenuTimer.current);
       messageMenuTimer.current = null;
@@ -807,6 +834,7 @@ export default function RightPanel({
     }
     setMessageMenuAnchor({ element, isMine });
     setMessageMenuPosition(null);
+    setMessageActionError(null);
     setContextMenuMessageId(messageId);
     messageMenuTimer.current = window.setTimeout(() => {
       setContextMenuMessageId(null);
@@ -821,7 +849,7 @@ export default function RightPanel({
     element: HTMLElement,
     isMine: boolean
   ) => {
-    if (!chat || chat.kind === "group") return;
+    if (!chat) return;
 
     if (longPressTimer.current !== null) {
       window.clearTimeout(longPressTimer.current);
@@ -877,6 +905,80 @@ export default function RightPanel({
       "permanently"
     );
     if (deleted) setPendingPermanentDeleteId(null);
+  };
+
+  const closeMessageActions = () => {
+    if (messageMenuTimer.current !== null) {
+      window.clearTimeout(messageMenuTimer.current);
+      messageMenuTimer.current = null;
+    }
+    setContextMenuMessageId(null);
+    setMessageMenuAnchor(null);
+    setMessageMenuPosition(null);
+  };
+
+  const openForwardDialog = (messageId: string) => {
+    closeMessageActions();
+    setForwardingMessageIds([messageId]);
+    setForwardRecipientIds([]);
+    setForwardDialogStep("messages");
+    setIsForwardDialogOpen(true);
+  };
+
+  const copyMessageContent = async (content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setMessageActionError(null);
+      setMessageActionNotice("Message text copied.");
+      closeMessageActions();
+    } catch (error) {
+      console.error("Could not copy message text:", error);
+      setMessageActionError(
+        error instanceof Error
+          ? error.message
+          : "Message text could not be copied."
+      );
+      closeMessageActions();
+    }
+  };
+
+  const startForwarding = () => {
+    if (!onForwardMessages || forwardingMessageIds.length === 0) return;
+
+    const messageIds = [...forwardingMessageIds];
+    const recipientIds = [...forwardRecipientIds];
+    setIsForwardDialogOpen(false);
+    setForwardingMessageIds([]);
+    setForwardRecipientIds([]);
+    setForwardDialogStep("messages");
+    setForwardNotice({
+      kind: "pending",
+      message: "Forwarding messages in the background…",
+    });
+
+    void onForwardMessages(messageIds, recipientIds)
+      .then((result) => {
+        setForwardNotice({
+          kind: result.success ? "success" : "partial",
+          message: result.success
+            ? `Forwarded ${result.messages_forwarded} ${
+                result.messages_forwarded === 1 ? "message" : "messages"
+              } to ${result.recipients_processed} ${
+                result.recipients_processed === 1 ? "member" : "members"
+              }.`
+            : `Forwarding finished with issues: ${result.messages_forwarded} messages reached ${result.recipients_processed} members.`,
+        });
+      })
+      .catch((error: unknown) => {
+        console.error("Could not forward messages:", error);
+        setForwardNotice({
+          kind: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Messages could not be forwarded.",
+        });
+      });
   };
 
   const clearGroupLogo = () => {
@@ -2479,6 +2581,36 @@ export default function RightPanel({
             {messageActionError}
           </div>
         )}
+        {messageActionNotice && (
+          <div
+            role="status"
+            className="mx-auto mb-4 max-w-4xl rounded-xl border border-[#D8CDEA] bg-white px-4 py-3 text-sm text-[#6D28D9] dark:border-[#302844] dark:bg-[#151225] dark:text-[#C4B5FD]"
+          >
+            {messageActionNotice}
+          </div>
+        )}
+        {forwardNotice && (
+          <div
+            role={forwardNotice.kind === "error" ? "alert" : "status"}
+            className={`mx-auto mb-4 flex max-w-4xl items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+              forwardNotice.kind === "error"
+                ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                : forwardNotice.kind === "partial"
+                  ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                  : "border-[#D8CDEA] bg-white text-[#6D28D9] dark:border-[#302844] dark:bg-[#151225] dark:text-[#C4B5FD]"
+            }`}
+          >
+            <span>{forwardNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setForwardNotice(null)}
+              aria-label="Dismiss forwarding status"
+              className="shrink-0 rounded-full p-0.5 opacity-70 transition hover:opacity-100"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
         {messagesError && messages.length > 0 && (
           <div
             role="alert"
@@ -2565,6 +2697,7 @@ export default function RightPanel({
                   : message.message_type === "file"
                     ? "File attachment"
                     : "");
+              const hasCopyableContent = Boolean(message.content?.trim());
 
               return (
                 <div
@@ -2609,7 +2742,6 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
-                        if (chat.kind === "group") return;
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -2651,8 +2783,7 @@ export default function RightPanel({
                         </button>
                       )}
 
-                      {chat.kind !== "group" &&
-                        contextMenuMessageId === message.id && (
+                      {contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
                           style={
@@ -2679,40 +2810,68 @@ export default function RightPanel({
                           >
                             Message options
                           </p>
+                          {hasCopyableContent && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (message.content) {
+                                  void copyMessageContent(message.content);
+                                }
+                              }}
+                              className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                                isDark
+                                  ? "hover:bg-white/[0.07]"
+                                  : "hover:bg-[#F1EDFA]"
+                              }`}
+                            >
+                              <Copy size={15} />
+                              Copy text
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={deletingMessageId === message.id}
-                            onClick={() =>
-                              void deleteMessage(message.id, "for-me")
-                            }
-                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
+                            onClick={() => openForwardDialog(message.id)}
+                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                               isDark
                                 ? "hover:bg-white/[0.07]"
                                 : "hover:bg-[#F1EDFA]"
                             }`}
                           >
-                            <Trash2 size={15} />
-                            Delete for me
+                            <Forward size={15} />
+                            Forward
                           </button>
-                          {isMine && (
-                            <button
-                              type="button"
-                              disabled={deletingMessageId === message.id}
-                              onClick={() => {
-                                setPendingPermanentDeleteId(message.id);
-                                if (messageMenuTimer.current !== null) {
-                                  window.clearTimeout(messageMenuTimer.current);
-                                  messageMenuTimer.current = null;
+                          {chat.kind !== "group" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={deletingMessageId === message.id}
+                                onClick={() =>
+                                  void deleteMessage(message.id, "for-me")
                                 }
-                                setContextMenuMessageId(null);
-                                setMessageMenuAnchor(null);
-                                setMessageMenuPosition(null);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
-                            >
-                              <Trash2 size={15} />
-                              Delete permanently
-                            </button>
+                                className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
+                                  isDark
+                                    ? "hover:bg-white/[0.07]"
+                                    : "hover:bg-[#F1EDFA]"
+                                }`}
+                              >
+                                <Trash2 size={15} />
+                                Delete for me
+                              </button>
+                              {isMine && (
+                                <button
+                                  type="button"
+                                  disabled={deletingMessageId === message.id}
+                                  onClick={() => {
+                                    setPendingPermanentDeleteId(message.id);
+                                    closeMessageActions();
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                                >
+                                  <Trash2 size={15} />
+                                  Delete permanently
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}
@@ -2844,6 +3003,231 @@ export default function RightPanel({
           }`}
         >
           Messaging will be available when the message service is connected.
+        </div>
+      )}
+
+      {isForwardDialogOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsForwardDialogOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forward-messages-title"
+            className={`chat-pop-in flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:p-6">
+              <div>
+                <h2 id="forward-messages-title" className="text-lg font-bold">
+                  Forward messages
+                </h2>
+                <p className={`mt-1 text-sm ${subtleText}`}>
+                  {forwardDialogStep === "messages"
+                    ? "Select one or more messages from this conversation."
+                    : `Choose linked members to receive ${
+                        forwardingMessageIds.length === 1
+                          ? "this message"
+                          : "these messages"
+                      }.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                aria-label="Close forward messages"
+                onClick={() => setIsForwardDialogOpen(false)}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-full transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            {forwardDialogStep === "messages" ? (
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4 sm:p-5">
+                {messages.map((message) => {
+                  const senderName =
+                    message.sender_id === currentUser.id
+                      ? "You"
+                      : message.sender_name ||
+                        members.find(
+                          (member) => member.user_id === message.sender_id
+                        )?.full_name ||
+                        "Member";
+                  const preview =
+                    message.content?.trim() ||
+                    (message.attachments.length > 0
+                      ? `${message.attachments.length} ${
+                          message.attachments.length === 1
+                            ? "attachment"
+                            : "attachments"
+                        }`
+                      : "Message");
+
+                  return (
+                    <label
+                      key={message.id}
+                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition ${
+                        forwardingMessageIds.includes(message.id)
+                          ? isDark
+                            ? "border-[#7C3AED] bg-[#7C3AED]/10"
+                            : "border-[#A78BFA] bg-[#F8F5FF]"
+                          : isDark
+                            ? "border-[#302844] hover:bg-white/[0.04]"
+                            : "border-[#E8E2F0] hover:bg-[#F8F7FC]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={forwardingMessageIds.includes(message.id)}
+                        onChange={(event) =>
+                          setForwardingMessageIds((current) =>
+                            event.target.checked
+                              ? [...new Set([...current, message.id])]
+                              : current.filter((id) => id !== message.id)
+                          )
+                        }
+                        className="mt-1 size-4 shrink-0 accent-[#7C3AED]"
+                        aria-label={`Select message from ${senderName}`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-3">
+                          <span className="truncate text-xs font-semibold text-[#7C3AED] dark:text-[#C4B5FD]">
+                            {senderName}
+                          </span>
+                          <span className={`shrink-0 text-[10px] ${subtleText}`}>
+                            {formatMessageTime(message.created_at)}
+                          </span>
+                        </span>
+                        <span className={`mt-1 block whitespace-pre-wrap break-words text-sm ${subtleText}`}>
+                          {preview}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                {members.filter((member) => member.user_id !== currentUser.id)
+                  .length === 0 ? (
+                  <p className={`py-8 text-center text-sm ${subtleText}`}>
+                    You do not have any linked members to forward to.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {members
+                      .filter((member) => member.user_id !== currentUser.id)
+                      .map((member) => (
+                        <li key={member.user_id}>
+                          <label
+                            className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition ${
+                              forwardRecipientIds.includes(member.user_id)
+                                ? isDark
+                                  ? "border-[#7C3AED] bg-[#7C3AED]/10"
+                                  : "border-[#A78BFA] bg-[#F8F5FF]"
+                                : isDark
+                                  ? "border-[#302844] hover:bg-white/[0.04]"
+                                  : "border-[#E8E2F0] hover:bg-[#F8F7FC]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={forwardRecipientIds.includes(
+                                member.user_id
+                              )}
+                              onChange={(event) =>
+                                setForwardRecipientIds((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, member.user_id])]
+                                    : current.filter(
+                                        (id) => id !== member.user_id
+                                      )
+                                )
+                              }
+                              className="size-4 shrink-0 accent-[#7C3AED]"
+                              aria-label={`Select ${
+                                member.full_name || member.email || "member"
+                              }`}
+                            />
+                            <Avatar
+                              name={member.full_name || member.email || "Member"}
+                              url={member.profile_image ?? null}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold">
+                                {member.full_name || member.email || "Member"}
+                              </span>
+                              {member.email && (
+                                <span className={`mt-0.5 block truncate text-xs ${subtleText}`}>
+                                  {member.email}
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <footer className={`flex items-center justify-between gap-3 border-t p-4 sm:p-5 ${
+              isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+            }`}>
+              {forwardDialogStep === "messages" ? (
+                <>
+                  <span className={`text-xs ${subtleText}`}>
+                    {forwardingMessageIds.length} selected
+                  </span>
+                  <button
+                    type="button"
+                    disabled={forwardingMessageIds.length === 0}
+                    onClick={() => setForwardDialogStep("recipients")}
+                    className="rounded-xl bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setForwardDialogStep("messages")}
+                    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                      isDark
+                        ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                        : "text-[#706B80] hover:bg-[#F1EDFA]"
+                    }`}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      forwardRecipientIds.length === 0 || !onForwardMessages
+                    }
+                    onClick={startForwarding}
+                    className="rounded-xl bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Forward
+                  </button>
+                </>
+              )}
+            </footer>
+          </section>
         </div>
       )}
 

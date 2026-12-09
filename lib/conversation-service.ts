@@ -9,6 +9,8 @@ import type {
   GroupMessage,
   SendGroupMessageParams,
   ConversationGroupRow as ConversationGroupRecord,
+  ForwardMessagesParams,
+  ForwardMessagesResult,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import { parseGetMembersResult } from "@/lib/parseGetMembersResult";
@@ -903,6 +905,61 @@ export async function getMembersForUser(
   );
 
   return { members, groups };
+}
+
+export async function forwardMessages(
+  params: ForwardMessagesParams
+): Promise<ForwardMessagesResult> {
+  const messageIds = [...new Set(params.p_message_ids.map((id) => id.trim()).filter(Boolean))];
+  const recipientIds = [...new Set(params.p_recipient_ids.map((id) => id.trim()).filter(Boolean))];
+  const userId = params.p_user_id.trim();
+
+  if (!userId || messageIds.length === 0 || recipientIds.length === 0) {
+    throw new Error("Choose at least one message and one linked member.");
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    console.error("Could not verify the current user before forwarding:", authError);
+    throw new Error(formatSupabaseError(authError));
+  }
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const { data, error } = await supabase.rpc("forward_messages", {
+    p_user_id: userId,
+    p_message_ids: messageIds,
+    p_recipient_ids: recipientIds,
+  });
+
+  if (error) {
+    console.error("Forward messages error:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  if (
+    !isRecord(data) ||
+    typeof data.success !== "boolean" ||
+    typeof data.recipients_processed !== "number" ||
+    !Number.isInteger(data.recipients_processed) ||
+    data.recipients_processed < 0 ||
+    typeof data.messages_forwarded !== "number" ||
+    !Number.isInteger(data.messages_forwarded) ||
+    data.messages_forwarded < 0
+  ) {
+    throw new Error("The forward messages RPC returned invalid response data.");
+  }
+
+  return {
+    success: data.success,
+    recipients_processed: data.recipients_processed,
+    messages_forwarded: data.messages_forwarded,
+  };
 }
 
 export async function getGroupMembershipsForUser(
