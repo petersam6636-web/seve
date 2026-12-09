@@ -20,7 +20,9 @@ function isMember(value: unknown): value is Member {
       value.profile_image === null) &&
     (value.phone_number === undefined ||
       typeof value.phone_number === "string" ||
-      value.phone_number === null)
+      value.phone_number === null) &&
+    (value.block === undefined || typeof value.block === "boolean") &&
+    (value.deleted === undefined || typeof value.deleted === "boolean")
   );
 }
 

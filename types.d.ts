@@ -36,6 +36,8 @@ export interface Member {
   full_name: string | null;
   profile_image?: string | null;
   phone_number?: string | null;
+  block?: boolean;
+  deleted?: boolean;
   created_at?: string;
   updated_at?: string;
   [key: string]: unknown;
@@ -267,18 +269,24 @@ export type Database = {
           id: string;
           user_id: string;
           link_user_id: string;
+          block: boolean;
+          deleted: boolean;
           created_at: string;
         },
         {
           id?: string;
           user_id: string;
           link_user_id: string;
+          block?: boolean;
+          deleted?: boolean;
           created_at?: string;
         },
         {
           id?: string;
           user_id?: string;
           link_user_id?: string;
+          block?: boolean;
+          deleted?: boolean;
           created_at?: string;
         }
       >;
@@ -389,6 +397,13 @@ export type Database = {
           p_recipient_ids: string[];
         };
         Returns: Json;
+      };
+      blockMemebers: {
+        Args: {
+          p_user_id: string;
+          p_member_ids: string[];
+        };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

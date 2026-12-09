@@ -12,6 +12,8 @@ import {
   RefreshCw,
   Settings,
   X,
+  Trash2,
+  Check,
 } from "lucide-react";
 
 import type {
@@ -36,6 +38,8 @@ interface LeftPanelProps {
   activityError?: string | null;
 
   onSelectChat: (chatId: string) => void;
+
+  onBlockMembers?: (memberIds: string[]) => Promise<void>;
 
   onNewChat?: () => void;
 
@@ -138,6 +142,7 @@ export default function LeftPanel({
   error,
   activityError,
   onSelectChat,
+  onBlockMembers,
   onNewChat,
   onNewGroup,
   onOpenSettings,
@@ -152,13 +157,33 @@ export default function LeftPanel({
     url: string;
     name: string;
   } | null>(null);
+  const [isSelectingMembers, setIsSelectingMembers] = useState(false);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [isBlockConfirmationOpen, setIsBlockConfirmationOpen] = useState(false);
+  const [isBlockingMembers, setIsBlockingMembers] = useState(false);
+  const [blockMembersError, setBlockMembersError] = useState<string | null>(null);
+  const longPressTimer = useRef<number | null>(null);
+  const suppressNextMemberClick = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const isDark = theme === "dark";
 
   useEffect(() => {
-    onOverlayVisibilityChange?.(Boolean(profileChat || expandedPhoto));
-  }, [expandedPhoto, onOverlayVisibilityChange, profileChat]);
+    onOverlayVisibilityChange?.(
+      Boolean(
+        profileChat ||
+          expandedPhoto ||
+          isBlockConfirmationOpen ||
+          isSelectingMembers
+      )
+    );
+  }, [
+    expandedPhoto,
+    isBlockConfirmationOpen,
+    isSelectingMembers,
+    onOverlayVisibilityChange,
+    profileChat,
+  ]);
 
   useEffect(() => {
     return () => onOverlayVisibilityChange?.(false);
@@ -204,6 +229,28 @@ export default function LeftPanel({
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [expandedPhoto, profileChat]);
 
+  useEffect(() => {
+    if (!isSelectingMembers && !isBlockConfirmationOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (isBlockConfirmationOpen) {
+        setIsBlockConfirmationOpen(false);
+        setBlockMembersError(null);
+      } else {
+        if (longPressTimer.current !== null) {
+          window.clearTimeout(longPressTimer.current);
+          longPressTimer.current = null;
+        }
+        setIsSelectingMembers(false);
+        setSelectedMemberIds([]);
+      }
+    };
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isBlockConfirmationOpen, isSelectingMembers]);
+
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
       .trim()
@@ -240,6 +287,72 @@ export default function LeftPanel({
           : "Offline"
     : "";
   const profileAvatarUrl = profileChat?.avatarUrl;
+  const clearLongPressTimer = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+    if (suppressNextMemberClick.current) {
+      window.setTimeout(() => {
+        suppressNextMemberClick.current = false;
+      }, 0);
+    }
+  };
+  const startMemberLongPress = (chat: ChatListItem) => {
+    if (chat.kind !== "member" || isSelectingMembers) return;
+    clearLongPressTimer();
+    suppressNextMemberClick.current = false;
+    longPressTimer.current = window.setTimeout(() => {
+      suppressNextMemberClick.current = true;
+      setIsSelectingMembers(true);
+      setSelectedMemberIds([chat.id]);
+      setBlockMembersError(null);
+      longPressTimer.current = null;
+    }, 700);
+  };
+  const toggleMemberSelection = (memberId: string) => {
+    setSelectedMemberIds((current) =>
+      current.includes(memberId)
+        ? current.filter((id) => id !== memberId)
+        : [...current, memberId]
+    );
+  };
+  const cancelMemberSelection = () => {
+    clearLongPressTimer();
+    setIsSelectingMembers(false);
+    setSelectedMemberIds([]);
+    setIsBlockConfirmationOpen(false);
+    setBlockMembersError(null);
+  };
+  const confirmBlockMembers = async () => {
+    if (!onBlockMembers || selectedMemberIds.length === 0 || isBlockingMembers) {
+      return;
+    }
+
+    setIsBlockingMembers(true);
+    setBlockMembersError(null);
+    try {
+      await onBlockMembers(selectedMemberIds);
+      cancelMemberSelection();
+    } catch (error) {
+      console.error("Could not block selected members:", error);
+      setBlockMembersError(
+        error instanceof Error
+          ? error.message
+          : "The selected members could not be blocked."
+      );
+    } finally {
+      setIsBlockingMembers(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimer.current !== null) {
+        window.clearTimeout(longPressTimer.current);
+      }
+    };
+  }, []);
 
   return (
     <aside
@@ -252,6 +365,45 @@ export default function LeftPanel({
       {/* HEADER */}
 
       <div className="px-5 pb-4 pt-5">
+        {isSelectingMembers ? (
+          <div className="flex h-12 items-center gap-3">
+            <button
+              type="button"
+              onClick={cancelMemberSelection}
+              aria-label="Cancel member selection"
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition ${
+                isDark
+                  ? "text-[#F5F3FF] hover:bg-white/[0.07]"
+                  : "text-[#191329] hover:bg-[#F1EDFA]"
+              }`}
+            >
+              <X size={20} />
+            </button>
+            <h2
+              aria-live="polite"
+              className="min-w-0 flex-1 truncate text-base font-bold"
+            >
+              {selectedMemberIds.length} selected
+            </h2>
+            <button
+              type="button"
+              disabled={
+                selectedMemberIds.length === 0 ||
+                !onBlockMembers ||
+                isBlockingMembers
+              }
+              onClick={() => {
+                setBlockMembersError(null);
+                setIsBlockConfirmationOpen(true);
+              }}
+              aria-label={`Block ${selectedMemberIds.length} selected members`}
+              title="Block selected members"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-white shadow-md shadow-[#7C3AED]/20 transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Trash2 size={18} />
+            </button>
+          </div>
+        ) : (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
@@ -372,6 +524,7 @@ export default function LeftPanel({
             </div>
           </div>
         </div>
+        )}
 
         {/* ACCOUNT */}
 
@@ -594,21 +747,83 @@ export default function LeftPanel({
                 return (
                   <div
                     key={chat.id}
-                    className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
-                      active
+                    onPointerDown={(event) => {
+                      if (
+                        event.pointerType === "mouse" &&
+                        event.button !== 0
+                      ) {
+                        return;
+                      }
+                      startMemberLongPress(chat);
+                    }}
+                    onPointerUp={clearLongPressTimer}
+                    onPointerLeave={clearLongPressTimer}
+                    onPointerCancel={clearLongPressTimer}
+                    onContextMenu={(event) => {
+                      if (chat.kind === "member") event.preventDefault();
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                      isSelectingMembers &&
+                      chat.kind === "member" &&
+                      selectedMemberIds.includes(chat.id)
                         ? isDark
-                          ? "bg-[#452577]"
-                          : "bg-emerald-50"
-                        : isDark
-                          ? "hover:bg-[#151225]"
-                          : "hover:bg-slate-50"
+                          ? "border-[#7C3AED]/70 bg-[#7C3AED]/15"
+                          : "border-[#7C3AED]/30 bg-[#F8F5FF]"
+                        : active
+                          ? isDark
+                            ? "border-transparent bg-[#452577]"
+                            : "border-transparent bg-emerald-50"
+                          : isDark
+                            ? "border-transparent hover:bg-[#151225]"
+                            : "border-transparent hover:bg-slate-50"
                     }`}
                   >
+                    {isSelectingMembers && chat.kind === "member" && (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={selectedMemberIds.includes(chat.id)}
+                        aria-label={`${
+                          selectedMemberIds.includes(chat.id)
+                            ? "Deselect"
+                            : "Select"
+                        } ${chat.title}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleMemberSelection(chat.id);
+                        }}
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                          selectedMemberIds.includes(chat.id)
+                            ? "border-[#7C3AED] bg-[#7C3AED] text-white"
+                            : isDark
+                              ? "border-[#655781] text-transparent hover:border-[#A78BFA]"
+                              : "border-[#B8ACC9] text-transparent hover:border-[#7C3AED]"
+                        }`}
+                      >
+                        <Check size={14} strokeWidth={3} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label={`View ${chat.title} profile`}
                       aria-haspopup="dialog"
-                      onClick={() => setProfileChat(chat)}
+                      onClick={(event) => {
+                        if (suppressNextMemberClick.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressNextMemberClick.current = false;
+                          return;
+                        }
+                        if (
+                          isSelectingMembers &&
+                          chat.kind === "member"
+                        ) {
+                          event.preventDefault();
+                          toggleMemberSelection(chat.id);
+                          return;
+                        }
+                        setProfileChat(chat);
+                      }}
                       className="shrink-0 rounded-full outline-none transition hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                     >
                       <Avatar
@@ -620,7 +835,24 @@ export default function LeftPanel({
 
                     <button
                       type="button"
-                      onClick={() => onSelectChat(chat.id)}
+                      onClick={(event) => {
+                        if (suppressNextMemberClick.current) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          suppressNextMemberClick.current = false;
+                          return;
+                        }
+                        if (
+                          isSelectingMembers &&
+                          chat.kind === "member"
+                        ) {
+                          event.preventDefault();
+                          toggleMemberSelection(chat.id);
+                          return;
+                        }
+                        if (isSelectingMembers) cancelMemberSelection();
+                        onSelectChat(chat.id);
+                      }}
                       aria-pressed={active}
                       className="min-w-0 flex-1 text-left"
                     >
@@ -713,6 +945,81 @@ export default function LeftPanel({
           </>
         )}
       </div>
+
+      {isBlockConfirmationOpen && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !isBlockingMembers
+            ) {
+              setIsBlockConfirmationOpen(false);
+              setBlockMembersError(null);
+            }
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="block-members-title"
+            aria-describedby="block-members-description"
+            className={`w-full max-w-sm rounded-3xl border p-5 shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <h2 id="block-members-title" className="text-base font-bold">
+              Block {selectedMemberIds.length}{" "}
+              {selectedMemberIds.length === 1 ? "member" : "members"}?
+            </h2>
+            <p
+              id="block-members-description"
+              className={`mt-2 text-sm leading-6 ${
+                isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+              }`}
+            >
+              They will be removed from the main conversation list and moved to
+              Blocked members in Settings. Their chat history will remain
+              available there.
+            </p>
+            {blockMembersError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200"
+              >
+                {blockMembersError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isBlockingMembers}
+                onClick={() => {
+                  setIsBlockConfirmationOpen(false);
+                  setBlockMembersError(null);
+                }}
+                className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isBlockingMembers || selectedMemberIds.length === 0}
+                onClick={() => void confirmBlockMembers()}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isBlockingMembers ? "Blocking…" : "Block members"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {profileChat && (
         <div
