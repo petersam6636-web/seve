@@ -148,6 +148,8 @@ export default function LeftPanel({
   activityError,
   onSelectChat,
   onBlockMembers,
+  onBlockGroups,
+  onDeleteGroups,
   onNewChat,
   onNewGroup,
   onOpenSettings,
@@ -319,11 +321,12 @@ export default function LeftPanel({
     ) {
       return;
     }
+    const chatKind = chat.kind;
     clearLongPressTimer();
     suppressNextMemberClick.current = false;
     longPressTimer.current = window.setTimeout(() => {
       suppressNextMemberClick.current = true;
-      setSelectionKind(chat.kind);
+      setSelectionKind(chatKind);
       setSelectedEntityIds([chat.id]);
       setBlockMembersError(null);
       longPressTimer.current = null;

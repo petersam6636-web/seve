@@ -876,12 +876,16 @@ export async function getMembersForUser(
     throw new Error(formatSupabaseError(groupMembershipError));
   }
 
-  const groupStatusById = new Map(
-    (groupMembershipStatuses ?? []).map((membership) => [
-      membership.group_id,
-      membership,
-    ])
-  );
+  const groupStatusById = new Map<
+    string,
+    { block: boolean; deleted: boolean }
+  >();
+  for (const membership of groupMembershipStatuses ?? []) {
+    groupStatusById.set(membership.group_id, {
+      block: membership.block === true,
+      deleted: membership.deleted === true,
+    });
+  }
   const missingGroupIds = [...groupStatusById.keys()].filter(
     (groupId) => !result.groups.some((group) => group.id === groupId)
   );
