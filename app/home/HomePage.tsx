@@ -1223,32 +1223,21 @@ export default function HomePage({
       mode
     );
 
-    const conversation =
-      selectedChat?.kind === "group"
-        ? await getGroupConversation(authenticatedUserId, chatId)
-        : await getConversation(authenticatedUserId, chatId);
-    setMessages(
-      toVisibleChatMessages(
-        conversation.messages,
-        authenticatedUserId
-      ).sort(
-        (left, right) =>
-          new Date(left.created_at).getTime() -
-          new Date(right.created_at).getTime()
-      )
+    const remainingMessages = messages.filter(
+      (message) => message.id !== messageId
     );
-    replaceChatActivity(
-      chatId,
-      mostRecentMessage(conversation.messages)
-    );
-    try {
-      const summaries = await getUnreadConversationSummaries(authenticatedUserId);
-      setUnreadSummaries(summaries);
-      setUnreadError(null);
-    } catch (error) {
-      console.error("Could not refresh unread messages after deletion:", error);
-      setUnreadError(error instanceof Error ? error.message : String(error));
-    }
+    setMessages(remainingMessages);
+    replaceChatActivity(chatId, mostRecentMessage(remainingMessages));
+
+    void getUnreadConversationSummaries(authenticatedUserId)
+      .then((summaries) => {
+        setUnreadSummaries(summaries);
+        setUnreadError(null);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not refresh unread messages after deletion:", error);
+        setUnreadError(error instanceof Error ? error.message : String(error));
+      });
   };
 
   // ==========================================

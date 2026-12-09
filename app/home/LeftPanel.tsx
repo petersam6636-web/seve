@@ -48,7 +48,7 @@ interface LeftPanelProps {
   onOverlayVisibilityChange?: (open: boolean) => void;
 }
 
-type ChatFilter = "all" | "members" | "groups";
+type ChatFilter = "all" | "members" | "groups" | "unread";
 
 function getInitials(name: string): string {
   return name
@@ -213,7 +213,8 @@ export default function LeftPanel({
       const matchesFilter =
         chatFilter === "all" ||
         (chatFilter === "members" && chat.kind === "member") ||
-        (chatFilter === "groups" && chat.kind === "group");
+        (chatFilter === "groups" && chat.kind === "group") ||
+        (chatFilter === "unread" && (chat.unreadCount ?? 0) > 0);
 
       return matchesFilter && (
         chat.title.toLowerCase().includes(normalizedSearch) ||
@@ -221,6 +222,10 @@ export default function LeftPanel({
       );
     });
   }, [chatFilter, chats, search]);
+  const totalUnreadCount = chats.reduce(
+    (total, chat) => total + (chat.unreadCount ?? 0),
+    0
+  );
   const profileStatus = profileChat
     ? profileChat.kind === "group"
       ? typeof profileChat.onlineMembersCount === "number"
@@ -413,13 +418,14 @@ export default function LeftPanel({
       <div
         role="group"
         aria-label="Filter conversations"
-        className="grid grid-cols-3 gap-2 px-5 pb-4"
+        className="grid grid-cols-4 gap-2 px-5 pb-4"
       >
         {(
           [
             ["all", "All"],
             ["members", "Members"],
             ["groups", "Groups"],
+            ["unread", "Unread"],
           ] as const
         ).map(([filter, label]) => {
           const isActive = chatFilter === filter;
@@ -439,6 +445,17 @@ export default function LeftPanel({
               }`}
             >
               {label}
+              {filter === "unread" && totalUnreadCount > 0 && (
+                <span
+                  className={`ml-1 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
+                    isActive
+                      ? "bg-white/20 text-white"
+                      : "bg-[#7C3AED] text-white"
+                  }`}
+                >
+                  {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -535,6 +552,8 @@ export default function LeftPanel({
                   ? "No members yet"
                   : chatFilter === "groups"
                     ? "No groups yet"
+                    : chatFilter === "unread"
+                      ? "No unread conversations"
                     : "No conversations yet"}
             </h3>
 
@@ -549,6 +568,8 @@ export default function LeftPanel({
                   ? "Members connected to your account will appear here."
                   : chatFilter === "groups"
                     ? "Groups connected to your account will appear here."
+                    : chatFilter === "unread"
+                      ? "New messages will appear here."
                     : "Members and groups connected to your account will appear here."}
             </p>
           </div>
@@ -657,10 +678,12 @@ export default function LeftPanel({
 
                         {unread > 0 && (
                           <span
+                            aria-label={`${unread} unread messages`}
+                            title={`${unread} unread messages`}
                             className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
                               isDark
-                                ? "bg-[#A78BFA] text-[#090714]"
-                                : "bg-[#7C3AED] text-white"
+                                ? "bg-[#A78BFA] text-[#090714] shadow-sm shadow-[#A78BFA]/25"
+                                : "bg-[#7C3AED] text-white shadow-sm shadow-[#7C3AED]/25"
                             }`}
                           >
                             {unread > 99 ? "99+" : unread}

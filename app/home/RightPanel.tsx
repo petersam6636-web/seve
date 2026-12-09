@@ -508,9 +508,8 @@ export default function RightPanel({
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [isStatusOverlayOpen, setIsStatusOverlayOpen] = useState(false);
   const [isForwardDialogOpen, setIsForwardDialogOpen] = useState(false);
-  const [forwardDialogStep, setForwardDialogStep] = useState<
-    "messages" | "recipients"
-  >("messages");
+  const [isSelectingForwardMessages, setIsSelectingForwardMessages] =
+    useState(false);
   const [forwardingMessageIds, setForwardingMessageIds] = useState<string[]>([]);
   const [forwardRecipientIds, setForwardRecipientIds] = useState<string[]>([]);
   const [forwardNotice, setForwardNotice] = useState<{
@@ -579,6 +578,7 @@ export default function RightPanel({
     isProfileEditorOpen,
     isStatusOverlayOpen,
     isForwardDialogOpen,
+    isSelectingForwardMessages,
     onOverlayVisibilityChange,
     profileCropSource,
     view,
@@ -647,6 +647,7 @@ export default function RightPanel({
       !isProfileEditorOpen &&
       !isGroupInfoOpen &&
       !isForwardDialogOpen &&
+      !isSelectingForwardMessages &&
       !profileCropSource &&
       !expandedPhoto
     ) {
@@ -665,6 +666,9 @@ export default function RightPanel({
         setGroupActionError(null);
       } else if (isForwardDialogOpen) {
         setIsForwardDialogOpen(false);
+      } else if (isSelectingForwardMessages) {
+        setIsSelectingForwardMessages(false);
+        setForwardingMessageIds([]);
       } else if (isProfileEditorOpen) {
         setIsProfileEditorOpen(false);
         setProfileName(currentUser.name);
@@ -708,6 +712,8 @@ export default function RightPanel({
     setGroupActionError(null);
     setContextMenuMessageId(null);
     setIsForwardDialogOpen(false);
+    setIsSelectingForwardMessages(false);
+    setForwardingMessageIds([]);
     setPendingPermanentDeleteId(null);
     setMessageMenuAnchor(null);
     setMessageMenuPosition(null);
@@ -952,11 +958,33 @@ export default function RightPanel({
     setMessageMenuPosition(null);
   };
 
-  const openForwardDialog = (messageId: string) => {
+  const startForwardSelection = (messageId: string) => {
     closeMessageActions();
+    setIsSelectingForwardMessages(true);
     setForwardingMessageIds([messageId]);
     setForwardRecipientIds([]);
-    setForwardDialogStep("messages");
+    setMessageActionError(null);
+    setIsForwardDialogOpen(false);
+  };
+
+  const toggleForwardMessage = (messageId: string) => {
+    setForwardingMessageIds((current) =>
+      current.includes(messageId)
+        ? current.filter((id) => id !== messageId)
+        : [...current, messageId]
+    );
+  };
+
+  const cancelForwardSelection = () => {
+    setIsSelectingForwardMessages(false);
+    setIsForwardDialogOpen(false);
+    setForwardingMessageIds([]);
+    setForwardRecipientIds([]);
+  };
+
+  const openForwardRecipients = () => {
+    if (forwardingMessageIds.length === 0 || !onForwardMessages) return;
+    setForwardRecipientIds([]);
     setIsForwardDialogOpen(true);
   };
 
@@ -983,9 +1011,9 @@ export default function RightPanel({
     const messageIds = [...forwardingMessageIds];
     const recipientIds = [...forwardRecipientIds];
     setIsForwardDialogOpen(false);
+    setIsSelectingForwardMessages(false);
     setForwardingMessageIds([]);
     setForwardRecipientIds([]);
-    setForwardDialogStep("messages");
     setForwardNotice({
       kind: "pending",
       message: "Forwarding messages in the background…",
@@ -2471,6 +2499,38 @@ export default function RightPanel({
             : "bg-white"
         }`}
       >
+        {isSelectingForwardMessages ? (
+          <>
+            <button
+              type="button"
+              onClick={cancelForwardSelection}
+              aria-label="Cancel message selection"
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition ${
+                isDark
+                  ? "text-[#F5F3FF] hover:bg-white/[0.07]"
+                  : "text-[#191329] hover:bg-[#F1EDFA]"
+              }`}
+            >
+              <X size={21} />
+            </button>
+            <h2
+              aria-live="polite"
+              className="min-w-0 flex-1 truncate text-base font-bold"
+            >
+              {forwardingMessageIds.length} selected
+            </h2>
+            <button
+              type="button"
+              disabled={forwardingMessageIds.length === 0 || !onForwardMessages}
+              onClick={openForwardRecipients}
+              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#7C3AED] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-[#7C3AED]/20 transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Forward size={18} />
+              <span>Forward</span>
+            </button>
+          </>
+        ) : (
+          <>
         <button
           type="button"
           onClick={onBack}
@@ -2581,6 +2641,8 @@ export default function RightPanel({
           <span className="hidden rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 sm:inline-flex">
             Group
           </span>
+        )}
+          </>
         )}
       </header>
 
@@ -2737,18 +2799,72 @@ export default function RightPanel({
               return (
                 <div
                   key={message.id}
-                  className={`relative flex ${
-                    isMine
-                      ? "justify-end"
-                      : "justify-start"
-                  }`}
+                  role={isSelectingForwardMessages ? "checkbox" : undefined}
+                  aria-checked={
+                    isSelectingForwardMessages
+                      ? forwardingMessageIds.includes(message.id)
+                      : undefined
+                  }
+                  tabIndex={isSelectingForwardMessages ? 0 : undefined}
+                  onClick={(event) => {
+                    if (!isSelectingForwardMessages) return;
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest("button, a")
+                    ) {
+                      return;
+                    }
+                    toggleForwardMessage(message.id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      isSelectingForwardMessages &&
+                      (event.key === " " || event.key === "Enter")
+                    ) {
+                      event.preventDefault();
+                      toggleForwardMessage(message.id);
+                    }
+                  }}
+                  className={
+                    isSelectingForwardMessages
+                      ? `relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                          forwardingMessageIds.includes(message.id)
+                            ? isDark
+                              ? "border-[#A78BFA] bg-[#7C3AED]/20"
+                              : "border-[#7C3AED]/40 bg-[#7C3AED]/10"
+                            : isDark
+                              ? "border-transparent hover:bg-white/[0.04]"
+                              : "border-transparent hover:bg-[#7C3AED]/[0.04]"
+                        }`
+                      : `relative flex ${
+                          isMine ? "justify-end" : "justify-start"
+                        }`
+                  }
                 >
+                  {isSelectingForwardMessages && (
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-full border transition ${
+                        forwardingMessageIds.includes(message.id)
+                          ? "border-[#7C3AED] bg-[#7C3AED] text-white"
+                          : isDark
+                            ? "border-[#655781] text-transparent"
+                            : "border-[#B8ACC9] text-transparent"
+                      }`}
+                    >
+                      <Check size={15} strokeWidth={3} />
+                    </span>
+                  )}
                   <div
-                    className={`max-w-[85%] sm:max-w-[75%] ${
-                      isMine
-                        ? "items-end"
-                        : "items-start"
-                    } flex flex-col`}
+                    className={
+                      isSelectingForwardMessages
+                        ? `flex w-full min-w-0 flex-col ${
+                            isMine ? "items-end" : "items-start"
+                          }`
+                        : `flex max-w-[85%] flex-col sm:max-w-[75%] ${
+                            isMine ? "items-end" : "items-start"
+                          }`
+                    }
                   >
                     <div
                       className={`group relative select-none rounded-2xl px-4 py-3 shadow-sm ${
@@ -2763,6 +2879,7 @@ export default function RightPanel({
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"
                       }`}
                       onPointerDown={(event) => {
+                        if (isSelectingForwardMessages) return;
                         if (event.pointerType === "mouse" && event.button !== 0) {
                           return;
                         }
@@ -2777,6 +2894,7 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
+                        if (isSelectingForwardMessages) return;
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -2865,7 +2983,7 @@ export default function RightPanel({
                           )}
                           <button
                             type="button"
-                            onClick={() => openForwardDialog(message.id)}
+                            onClick={() => startForwardSelection(message.id)}
                             className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                               isDark
                                 ? "hover:bg-white/[0.07]"
@@ -2986,7 +3104,7 @@ export default function RightPanel({
         </div>
       </div>
 
-      {onSendMessage ? (
+      {onSendMessage && !isSelectingForwardMessages ? (
         <>
           {sendError && (
             <div className="border-t border-red-200 bg-red-50 px-5 py-2 text-xs text-red-600">
@@ -3034,6 +3152,10 @@ export default function RightPanel({
                     });
                     try {
                       await onSendMessage(chat.id, payload);
+                      addOptimisticMessage({
+                        type: "remove",
+                        messageId: optimisticMessage.id,
+                      });
                       if (preferences.soundNotifications) {
                         void playSentSound().catch((error: unknown) => {
                           console.error(
@@ -3074,7 +3196,7 @@ export default function RightPanel({
             />
           </div>
         </>
-      ) : (
+      ) : isSelectingForwardMessages ? null : (
         <div
           className={`shrink-0 px-5 py-4 text-center text-xs ${
             isDark
@@ -3108,16 +3230,11 @@ export default function RightPanel({
             <header className="flex items-start justify-between gap-4 border-b border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:p-6">
               <div>
                 <h2 id="forward-messages-title" className="text-lg font-bold">
-                  Forward messages
+                  Forward {forwardingMessageIds.length}{" "}
+                  {forwardingMessageIds.length === 1 ? "message" : "messages"}
                 </h2>
                 <p className={`mt-1 text-sm ${subtleText}`}>
-                  {forwardDialogStep === "messages"
-                    ? "Select one or more messages from this conversation."
-                    : `Choose linked members to receive ${
-                        forwardingMessageIds.length === 1
-                          ? "this message"
-                          : "these messages"
-                      }.`}
+                  Choose people to receive these messages.
                 </p>
               </div>
               <button
@@ -3135,82 +3252,17 @@ export default function RightPanel({
               </button>
             </header>
 
-            {forwardDialogStep === "messages" ? (
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4 sm:p-5">
-                {messages.map((message) => {
-                  const senderName =
-                    message.sender_id === currentUser.id
-                      ? "You"
-                      : message.sender_name ||
-                        members.find(
-                          (member) => member.user_id === message.sender_id
-                        )?.full_name ||
-                        "Member";
-                  const preview =
-                    message.content?.trim() ||
-                    (message.attachments.length > 0
-                      ? `${message.attachments.length} ${
-                          message.attachments.length === 1
-                            ? "attachment"
-                            : "attachments"
-                        }`
-                      : "Message");
-
-                  return (
-                    <label
-                      key={message.id}
-                      className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition ${
-                        forwardingMessageIds.includes(message.id)
-                          ? isDark
-                            ? "border-[#7C3AED] bg-[#7C3AED]/10"
-                            : "border-[#A78BFA] bg-[#F8F5FF]"
-                          : isDark
-                            ? "border-[#302844] hover:bg-white/[0.04]"
-                            : "border-[#E8E2F0] hover:bg-[#F8F7FC]"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={forwardingMessageIds.includes(message.id)}
-                        onChange={(event) =>
-                          setForwardingMessageIds((current) =>
-                            event.target.checked
-                              ? [...new Set([...current, message.id])]
-                              : current.filter((id) => id !== message.id)
-                          )
-                        }
-                        className="mt-1 size-4 shrink-0 accent-[#7C3AED]"
-                        aria-label={`Select message from ${senderName}`}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-3">
-                          <span className="truncate text-xs font-semibold text-[#7C3AED] dark:text-[#C4B5FD]">
-                            {senderName}
-                          </span>
-                          <span className={`shrink-0 text-[10px] ${subtleText}`}>
-                            {formatMessageTime(message.created_at)}
-                          </span>
-                        </span>
-                        <span className={`mt-1 block whitespace-pre-wrap break-words text-sm ${subtleText}`}>
-                          {preview}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-                {members.filter((member) => member.user_id !== currentUser.id)
-                  .length === 0 ? (
-                  <p className={`py-8 text-center text-sm ${subtleText}`}>
-                    You do not have any linked members to forward to.
-                  </p>
-                ) : (
-                  <ul className="space-y-2">
-                    {members
-                      .filter((member) => member.user_id !== currentUser.id)
-                      .map((member) => (
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+              {members.filter((member) => member.user_id !== currentUser.id)
+                .length === 0 ? (
+                <p className={`py-8 text-center text-sm ${subtleText}`}>
+                  You do not have any linked members to forward to.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {members
+                    .filter((member) => member.user_id !== currentUser.id)
+                    .map((member) => (
                         <li key={member.user_id}>
                           <label
                             className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 transition ${
@@ -3258,54 +3310,35 @@ export default function RightPanel({
                             </span>
                           </label>
                         </li>
-                      ))}
-                  </ul>
-                )}
-              </div>
-            )}
+                    ))}
+                </ul>
+              )}
+            </div>
 
             <footer className={`flex items-center justify-between gap-3 border-t p-4 sm:p-5 ${
               isDark ? "border-[#302844]" : "border-[#E8E2F0]"
             }`}>
-              {forwardDialogStep === "messages" ? (
-                <>
-                  <span className={`text-xs ${subtleText}`}>
-                    {forwardingMessageIds.length} selected
-                  </span>
-                  <button
-                    type="button"
-                    disabled={forwardingMessageIds.length === 0}
-                    onClick={() => setForwardDialogStep("recipients")}
-                    className="rounded-xl bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setForwardDialogStep("messages")}
-                    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                      isDark
-                        ? "text-[#AAA3BB] hover:bg-white/[0.06]"
-                        : "text-[#706B80] hover:bg-[#F1EDFA]"
-                    }`}
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      forwardRecipientIds.length === 0 || !onForwardMessages
-                    }
-                    onClick={startForwarding}
-                    className="rounded-xl bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Forward
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => setIsForwardDialogOpen(false)}
+                className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  forwardRecipientIds.length === 0 || !onForwardMessages
+                }
+                onClick={startForwarding}
+                className="rounded-xl bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Forward
+              </button>
             </footer>
           </section>
         </div>
