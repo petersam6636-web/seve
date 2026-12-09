@@ -121,13 +121,21 @@ function parseAdminMessageRead(value: unknown): AdminMessageRead {
   if (
     typeof id !== "string" ||
     typeof adminMessageId !== "string" ||
-    (typeof content !== "string" && content !== null) ||
     typeof userId !== "string" ||
     typeof isRead !== "boolean" ||
     typeof createdAt !== "string"
   ) {
     throw new Error("The database returned invalid announcement data.");
   }
+  let parsedContent: string | null;
+  if (typeof content === "string") {
+    parsedContent = content;
+  } else if (content === null) {
+    parsedContent = null;
+  } else {
+    throw new Error("The database returned invalid announcement data.");
+  }
+
   let attachments: unknown[];
   if (rawAttachments === null) {
     attachments = [];
@@ -140,7 +148,7 @@ function parseAdminMessageRead(value: unknown): AdminMessageRead {
   return {
     id,
     admin_message_id: adminMessageId,
-    content,
+    content: parsedContent,
     attachments: attachments.map(parseAttachment),
     user_id: userId,
     is_read: isRead,
