@@ -619,8 +619,7 @@ export default function RightPanel({
     isProfileEditorOpen,
     isStatusOverlayOpen,
     isForwardDialogOpen,
-    isSelectingForwardMessages,
-    pendingPermanentMemberDeleteIds.length,
+    pendingPermanentMemberDeleteIds,
     onOverlayVisibilityChange,
     profileCropSource,
     view,
@@ -697,7 +696,7 @@ export default function RightPanel({
       return;
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || isDeletingBlockedMembers) return;
       if (expandedPhoto) {
         setExpandedPhoto(null);
       } else if (profileCropSource) {
@@ -732,6 +731,7 @@ export default function RightPanel({
     isForwardDialogOpen,
     isProfileEditorOpen,
     pendingPermanentMemberDeleteIds,
+    isDeletingBlockedMembers,
     profileCropSource,
     expandedPhoto,
     selectedProfileId,
