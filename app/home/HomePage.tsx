@@ -443,12 +443,15 @@ export default function HomePage({
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
   const messagesRef = useRef(messages);
-  messagesRef.current = messages;
   const messageCacheRef = useRef(new Map<string, ChatMessageItem[]>());
   const isRealtimeOffline =
     unreadError === LIVE_CHAT_LIST_ERROR ||
     activityError === LIVE_CHAT_LIST_ERROR ||
     messagesError === LIVE_MESSAGE_ERROR;
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const refreshGroupReadStatuses = useCallback(async () => {
     const ownMessageIds = messagesRef.current
