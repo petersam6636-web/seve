@@ -162,7 +162,8 @@ interface MessageMenuPosition {
 
 type OptimisticMessageAction =
   | { type: "add"; message: ChatMessageItem }
-  | { type: "remove"; messageId: string };
+  | { type: "remove"; messageId: string }
+  | { type: "remove-many"; messageIds: string[] };
 
 interface OptimisticMessagesState {
   conversationId: string | null;
@@ -173,12 +174,13 @@ function updateOptimisticMessages(
   current: OptimisticMessagesState,
   action: OptimisticMessageAction
 ): OptimisticMessagesState {
-  if (action.type === "remove") {
+  if (action.type === "remove" || action.type === "remove-many") {
+    const messageIds = new Set(
+      action.type === "remove" ? [action.messageId] : action.messageIds
+    );
     return {
       ...current,
-      messages: current.messages.filter(
-        (message) => message.id !== action.messageId
-      ),
+      messages: current.messages.filter((message) => !messageIds.has(message.id)),
     };
   }
   if (
@@ -995,29 +997,45 @@ export default function RightPanel({
     mode: "for-me" | "permanently",
     messageIds: string[]
   ) => {
-    if (messageIds.length === 0 || isDeletingMessages) return [];
+    if (!chat || !onDeleteMessage || messageIds.length === 0 || isDeletingMessages) {
+      return [];
+    }
 
     setIsDeletingMessages(true);
     setMessageActionError(null);
-    const failedIds: string[] = [];
-    for (const messageId of messageIds) {
-      if (!(await deleteMessage(messageId, mode))) {
-        failedIds.push(messageId);
-      }
-    }
-    setIsDeletingMessages(false);
+    const uniqueMessageIds = [...new Set(messageIds)];
+    return new Promise<string[]>((resolve) => {
+      startTransition(async () => {
+        addOptimisticMessage({
+          type: "remove-many",
+          messageIds: uniqueMessageIds,
+        });
 
-    if (failedIds.length > 0) {
-      setSelectedMessageIds(failedIds);
-      setMessageActionError(
-        `${failedIds.length} message${
-          failedIds.length === 1 ? "" : "s"
-        } could not be deleted. You can retry the selected messages.`
-      );
-      return failedIds;
-    }
+        const failedIds: string[] = [];
+        for (const messageId of uniqueMessageIds) {
+          try {
+            await onDeleteMessage(chat.id, messageId, mode);
+          } catch (error) {
+            console.error(`Could not ${mode} message "${messageId}":`, error);
+            failedIds.push(messageId);
+          }
+        }
 
-    return failedIds;
+        setContextMenuMessageId(null);
+        setMessageMenuAnchor(null);
+        setMessageMenuPosition(null);
+        setIsDeletingMessages(false);
+        if (failedIds.length > 0) {
+          setSelectedMessageIds(failedIds);
+          setMessageActionError(
+            `${failedIds.length} message${
+              failedIds.length === 1 ? "" : "s"
+            } could not be deleted. You can retry the selected messages.`
+          );
+        }
+        resolve(failedIds);
+      });
+    });
   };
 
   const deleteSelectedMessagesForMe = async () => {
@@ -2861,11 +2879,19 @@ export default function RightPanel({
                 type="button"
                 disabled={selectedMessageIds.length === 0 || isDeletingMessages}
                 onClick={() => void deleteSelectedMessagesForMe()}
-                aria-label="Delete selected messages for me"
-                title="Delete for me"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label={
+                  isDeletingMessages
+                    ? "Deleting selected messages"
+                    : "Delete selected messages for me"
+                }
+                title={isDeletingMessages ? "Deleting..." : "Delete for me"}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-red-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Trash2 size={18} />
+                <Trash2
+                  size={18}
+                  className={isDeletingMessages ? "animate-pulse" : ""}
+                />
+                <span>{isDeletingMessages ? "Deleting..." : "Delete"}</span>
               </button>
             )}
             {messageSelectionMode === "permanently" && (
@@ -3190,14 +3216,16 @@ export default function RightPanel({
                   }}
                   className={
                     isSelectingMessages
-                      ? `relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                      ? `relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
                           selectedMessageIds.includes(message.id)
                             ? isDark
-                              ? "bg-[#7C3AED]/20"
-                              : "bg-[#7C3AED]/10"
+                              ? "border-[#7C3AED]/70 bg-[#7C3AED]/15"
+                              : "border-[#7C3AED]/30 bg-[#F8F5FF]"
                             : isMessageSelectable
-                              ? "bg-transparent hover:bg-[#7C3AED]/[0.06]"
-                              : "cursor-not-allowed opacity-60"
+                              ? isDark
+                                ? "border-transparent bg-transparent hover:bg-white/[0.04]"
+                                : "border-transparent bg-transparent hover:bg-[#7C3AED]/[0.04]"
+                              : "cursor-not-allowed border-transparent bg-transparent opacity-60"
                         }`
                       : `relative flex ${
                           isMine ? "justify-end" : "justify-start"
