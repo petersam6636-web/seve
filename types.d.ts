@@ -414,7 +414,7 @@ export type Database = {
 // ======================================================
 // REUSABLE TYPES
 // ======================================================
-
+//
 // Get a table's Row, Insert, or Update type.
 export type Tables<
   Name extends keyof Database["public"]["Tables"]

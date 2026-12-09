@@ -295,7 +295,7 @@ export default function LeftPanel({
     if (suppressNextMemberClick.current) {
       window.setTimeout(() => {
         suppressNextMemberClick.current = false;
-      }, 0);
+      }, 250);
     }
   };
   const startMemberLongPress = (chat: ChatListItem) => {
