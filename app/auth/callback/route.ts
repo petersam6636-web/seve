@@ -5,13 +5,6 @@ import { getAdminDestination } from "@/lib/role-routing";
 export async function GET(request: Request) {
   const { origin, searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const requestedNext = searchParams.get("next");
-  const nextPath =
-    requestedNext?.startsWith("/") &&
-    !requestedNext.startsWith("//") &&
-    !requestedNext.includes("\\")
-      ? requestedNext
-      : "/home";
 
   if (code) {
     const supabase = await createSupabaseServerClient();

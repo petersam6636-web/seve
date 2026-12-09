@@ -1287,7 +1287,11 @@ export async function markGroupConversationAsRead(
   }
 
   const conversationIds = [
-    ...new Set((messages ?? []).map(({ conversation_id }) => conversation_id)),
+    ...new Set(
+      (messages ?? [])
+        .map(({ conversation_id }) => conversation_id)
+        .filter((id): id is string => typeof id === "string")
+    ),
   ];
   if (conversationIds.length === 0) return;
 
@@ -1305,7 +1309,11 @@ export async function markGroupConversationAsRead(
   const groupMessageIds = [
     ...new Set(
       (messages ?? [])
-        .filter((message) => groupIds.has(message.conversation_id))
+        .filter(
+          (message) =>
+            message.conversation_id !== null &&
+            groupIds.has(message.conversation_id)
+        )
         .map(({ id }) => id)
     ),
   ];
