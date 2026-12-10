@@ -182,7 +182,7 @@ export default function StatusHome({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         {/* Your own status */}
         <div className={`mb-8 overflow-hidden rounded-[28px] border p-5 sm:p-6 ${
           isDark
