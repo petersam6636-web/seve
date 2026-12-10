@@ -343,8 +343,8 @@ export default function AdminDashboard({
       <div
         className={
           activeTab === "update"
-            ? "w-full"
-            : "w-full space-y-8 px-4 py-6 pb-24 sm:px-6 sm:py-9 lg:px-8"
+            ? "mx-auto w-full max-w-6xl"
+            : "mx-auto w-full max-w-6xl space-y-8 px-4 py-6 pb-24 sm:px-6 sm:py-9 lg:px-8"
         }
       >
         {dashboardError && activeTab !== "home" && (
@@ -568,7 +568,7 @@ export default function AdminDashboard({
             <div className={`shrink-0 px-3 py-3 sm:px-4 ${isDark ? "bg-[#151225]" : "bg-white"}`}>
               <ChatInput
                 theme={theme}
-                placeholder="Write a message to all members…"
+                placeholder="Write a message"
                 isSending={isPublishing}
                 onSend={handlePublish}
                 onSendError={(error) => setAnnouncementError(errorText(error))}
