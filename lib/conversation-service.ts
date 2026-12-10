@@ -14,6 +14,11 @@ import type {
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import { parseGetMembersResult } from "@/lib/parseGetMembersResult";
+import {
+  decodeMessageContent,
+  encodeMessageContent,
+  type MessageTextAlignment,
+} from "@/lib/message-format";
 import { TABLES } from "@/tableNames";
 
 const ATTACHMENTS_BUCKET = "attachments";
@@ -72,9 +77,12 @@ function parseMessage(value: unknown): Message {
   const createdAt = value.created_at;
   const updatedAt = value.updated_at;
   let content: string | null;
+  let textAlignment: MessageTextAlignment = "left";
 
   if (typeof contentValue === "string") {
-    content = contentValue;
+    const decoded = decodeMessageContent(contentValue);
+    content = decoded.content;
+    textAlignment = decoded.alignment;
   } else if (contentValue === null) {
     content = null;
   } else {
@@ -101,6 +109,7 @@ function parseMessage(value: unknown): Message {
     sender_id: senderId,
     name: typeof name === "string" ? name : null,
     content,
+    text_alignment: textAlignment,
     attachments: attachments.map(parseAttachment),
     user_delete: userDelete === true,
     link_delete: linkDelete === true,
@@ -1439,7 +1448,10 @@ export async function sendConversationMessage(
         conversation_id: conversationId,
         sender_id: senderId,
         ...(senderName?.trim() ? { name: senderName.trim() } : {}),
-        content: payload.content || null,
+        content: encodeMessageContent(
+          payload.content || null,
+          payload.text_alignment
+        ),
         attachments: storedAttachments,
         user_delete: false,
         link_delete: false,
@@ -1561,7 +1573,10 @@ export async function sendGroupMessage(
 
     const { data, error } = await supabase.rpc("send_group_message", {
       p_conversation_id: conversationId,
-      p_content: params.content,
+      p_content: encodeMessageContent(
+        params.content,
+        params.text_alignment
+      ),
       p_member_ids: memberIds,
       p_name: params.name?.trim() || null,
       p_attachments: attachments,

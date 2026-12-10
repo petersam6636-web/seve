@@ -58,6 +58,10 @@ interface LeftPanelProps {
 
   onOpenUpdate?: () => void;
 
+  onRefreshMembers?: () => Promise<void>;
+
+  isRefreshingMembers?: boolean;
+
   onOverlayVisibilityChange?: (open: boolean) => void;
 }
 
@@ -159,6 +163,8 @@ export default function LeftPanel({
   onNewGroup,
   onOpenSettings,
   onOpenUpdate,
+  onRefreshMembers,
+  isRefreshingMembers = false,
   onOverlayVisibilityChange,
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
@@ -559,6 +565,28 @@ export default function LeftPanel({
                       : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
                   }`}
                 >
+                  {onRefreshMembers && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isRefreshingMembers}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onRefreshMembers();
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:cursor-wait disabled:opacity-60 ${
+                        isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <RefreshCw
+                        size={17}
+                        className={`text-emerald-600 ${
+                          isRefreshingMembers ? "animate-spin" : ""
+                        }`}
+                      />
+                      Refresh members
+                    </button>
+                  )}
                   {onOpenUpdate && (
                     <button
                       type="button"

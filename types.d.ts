@@ -517,6 +517,7 @@ export interface Message {
   sender_id: string;
   name?: string | null;
   content: string | null;
+  text_alignment?: "left" | "center" | "right" | "justify";
   attachments: MessageAttachment[];
   user_delete: boolean;
   link_delete: boolean;
@@ -530,6 +531,7 @@ export interface SendGroupMessageParams {
   sender_id?: never;
   member_ids: string[];
   content: string | null;
+  text_alignment?: "left" | "center" | "right" | "justify";
   name?: string | null;
   attachments?: Json;
   user_delete?: boolean;

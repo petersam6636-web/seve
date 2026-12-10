@@ -18,7 +18,12 @@ import {
   Music2,
   X,
   LoaderCircle,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
 } from "lucide-react";
+import type { MessageTextAlignment } from "@/lib/message-format";
 
 // ============================================
 // TYPES
@@ -27,6 +32,7 @@ import {
 export interface ChatInputPayload {
   content: string;
   attachments: File[];
+  text_alignment?: MessageTextAlignment;
 }
 
 export interface ChatInputProps {
@@ -42,6 +48,11 @@ export interface ChatInputProps {
 }
 
 type AttachmentKind = "image" | "pdf" | "file" | "audio";
+type AlignmentOption = {
+  value: MessageTextAlignment;
+  label: string;
+  icon: typeof AlignLeft;
+};
 
 interface AttachmentOption {
   type: AttachmentKind;
@@ -81,6 +92,13 @@ const ATTACHMENT_OPTIONS: AttachmentOption[] = [
     description: "MP3, WAV and other audio",
     icon: Music2,
   },
+];
+
+const ALIGNMENT_OPTIONS: AlignmentOption[] = [
+  { value: "left", label: "Align left", icon: AlignLeft },
+  { value: "center", label: "Center", icon: AlignCenter },
+  { value: "right", label: "Align right", icon: AlignRight },
+  { value: "justify", label: "Justify", icon: AlignJustify },
 ];
 
 // ============================================
@@ -128,6 +146,8 @@ export default function ChatInput({
 }: ChatInputProps) {
   const isDark = theme === "dark";
   const [content, setContent] = useState("");
+  const [textAlignment, setTextAlignment] =
+    useState<MessageTextAlignment>("left");
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -343,18 +363,18 @@ export default function ChatInput({
       typingTimerRef.current = null;
     }
     onTypingChange?.(false);
-    const message = content.trim();
-
     try {
       setSubmitting(true);
 
       await onSend({
-        content: message,
+        content,
         attachments: [...attachments],
+        text_alignment: textAlignment,
       });
 
       // Clear only after successful submission.
       setContent("");
+      setTextAlignment("left");
       setAttachments([]);
       setMenuOpen(false);
 
@@ -495,6 +515,42 @@ export default function ChatInput({
                     </button>
                   );
                 })}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Message text alignment"
+                className={`mt-2 border-t pt-3 ${
+                  isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+                }`}
+              >
+                <p className={`px-3 pb-2 text-xs font-semibold ${
+                  isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                }`}>
+                  FORMAT TEXT
+                </p>
+                <div className="grid grid-cols-4 gap-1">
+                  {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={busy}
+                      aria-label={label}
+                      aria-pressed={textAlignment === value}
+                      title={label}
+                      onClick={() => setTextAlignment(value)}
+                      className={`flex h-10 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                        textAlignment === value
+                          ? "bg-[#7C3AED] text-white"
+                          : isDark
+                            ? "text-[#C4B5FD] hover:bg-white/[0.07]"
+                            : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="px-3 pb-2 pt-2">
@@ -644,6 +700,7 @@ export default function ChatInput({
                     : "text-[#191329] placeholder:text-[#706B80]"
                 }`}
                 style={{
+                  textAlign: textAlignment,
                   scrollbarWidth: "none",
                   msOverflowStyle: "none",
                 }}

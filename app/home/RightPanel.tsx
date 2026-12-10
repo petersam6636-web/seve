@@ -3700,7 +3700,12 @@ export default function RightPanel({
                       )}
 
                       {body && (
-                        <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                        <p
+                          className="whitespace-pre-wrap break-words text-sm leading-6"
+                          style={{
+                            textAlign: message.text_alignment ?? "left",
+                          }}
+                        >
                           {body}
                         </p>
                       )}
@@ -3799,7 +3804,8 @@ export default function RightPanel({
                   conversation_id: chat.id,
                   sender_id: currentUser.id,
                   name: currentUser.name,
-                  content: payload.content.trim() || null,
+                  content: payload.content || null,
+                  text_alignment: payload.text_alignment ?? "left",
                   attachments: payload.attachments.map((file, index) => ({
                     path: `optimistic/${index}/${file.name}`,
                     name: file.name,

@@ -384,6 +384,7 @@ export default function HomePage({
   const [membersError, setMembersError] = useState<string | null>(
     initialMembersError
   );
+  const [isRefreshingMembers, setIsRefreshingMembers] = useState(false);
   const [chatActivity, setChatActivity] = useState<
     Record<string, ChatActivity>
   >({});
@@ -411,6 +412,14 @@ export default function HomePage({
       setMembersError(error instanceof Error ? error.message : String(error));
     }
   }, [loadMemberData]);
+  const handleRefreshMembers = useCallback(async () => {
+    setIsRefreshingMembers(true);
+    try {
+      await refreshMemberData();
+    } finally {
+      setIsRefreshingMembers(false);
+    }
+  }, [refreshMemberData]);
   const memberUserIds = useMemo(
     () => visibleMembers.map((member) => member.user_id),
     [visibleMembers]
@@ -1639,7 +1648,8 @@ export default function HomePage({
         {
           conversation_id: recipientUserId,
           member_ids: memberIds,
-          content: payload.content.trim() || null,
+          content: payload.content || null,
+          text_alignment: payload.text_alignment,
           name: currentUser.name,
         },
         payload.attachments
@@ -2225,6 +2235,8 @@ export default function HomePage({
             onNewGroup={() => setActiveView("create-group")}
             onOpenSettings={handleOpenSettings}
             onOpenUpdate={handleOpenUpdate}
+            onRefreshMembers={handleRefreshMembers}
+            isRefreshingMembers={isRefreshingMembers}
             onOverlayVisibilityChange={setLeftPanelOverlayOpen}
           />
         </aside>
