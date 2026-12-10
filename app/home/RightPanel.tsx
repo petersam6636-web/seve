@@ -85,6 +85,8 @@ interface RightPanelProps {
 
   showDeleteHint?: boolean;
 
+  typingUserIds?: string[];
+
   presenceLoading: boolean;
 
   presenceError: string | null;
@@ -117,6 +119,8 @@ interface RightPanelProps {
     recipientUserId: string,
     payload: ChatInputPayload
   ) => Promise<void> | void;
+
+  onTypingChange?: (isTyping: boolean) => void;
 
   onDeleteMessage?: (
     conversationId: string,
@@ -501,6 +505,7 @@ export default function RightPanel({
   theme,
   preferences,
   showDeleteHint = false,
+  typingUserIds = [],
   presenceLoading,
   presenceError,
   ownPresenceError,
@@ -516,6 +521,7 @@ export default function RightPanel({
   onRestoreMembers,
   onRestoreGroups,
   onSendMessage,
+  onTypingChange,
   onDeleteMessage,
   onForwardMessages,
   onCreateGroup,
@@ -529,6 +535,11 @@ export default function RightPanel({
   onOverlayVisibilityChange,
 }: RightPanelProps) {
   const isDark = theme === "dark";
+  const typingNames = typingUserIds.map((typingUserId) => {
+    if (typingUserId === chat?.id) return chat.title;
+    const member = members.find(({ user_id }) => user_id === typingUserId);
+    return member?.full_name?.trim() || member?.email || "A member";
+  });
   const optimisticBase = useMemo(
     () => ({ conversationId: chat?.id ?? null, messages }),
     [chat?.id, messages]
@@ -3238,12 +3249,20 @@ export default function RightPanel({
             )}
 
             <p
-              className={`truncate text-xs ${subtleText}`}
-              role={chat.kind === "member" ? "status" : undefined}
-              aria-live={chat.kind === "member" ? "polite" : undefined}
+              className={`truncate text-xs ${
+                typingNames.length
+                  ? "font-medium text-emerald-600 dark:text-emerald-300"
+                  : subtleText
+              }`}
+              role="status"
+              aria-live="polite"
               title={presenceError ?? undefined}
             >
-              {chat.kind === "group"
+              {typingNames.length === 1
+                ? `${typingNames[0]} is typing…`
+                : typingNames.length > 1
+                  ? `${typingNames.length} people are typing…`
+                  : chat.kind === "group"
                 ? typeof chat.membersCount === "number"
                   ? typeof chat.onlineMembersCount === "number"
                     ? `${chat.onlineMembersCount} online · ${chat.membersCount} members`
@@ -3762,6 +3781,7 @@ export default function RightPanel({
           <div className="shrink-0">
             <ChatInput
               theme={theme}
+              onTypingChange={onTypingChange}
               onSend={async (payload) => {
                 if (!chat || !onSendMessage || isSending) return;
                 setIsSending(true);

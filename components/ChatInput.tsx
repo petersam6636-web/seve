@@ -38,6 +38,7 @@ export interface ChatInputProps {
   isSending?: boolean;
   maxAttachments?: number;
   onSendError?: (error: unknown) => void;
+  onTypingChange?: (isTyping: boolean) => void;
 }
 
 type AttachmentKind = "image" | "pdf" | "file" | "audio";
@@ -122,6 +123,7 @@ export default function ChatInput({
   isSending = false,
   maxAttachments = 10,
   onSendError,
+  onTypingChange,
 }: ChatInputProps) {
   const isDark = theme === "dark";
   const [content, setContent] = useState("");
@@ -135,6 +137,7 @@ export default function ChatInput({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const typingTimerRef = useRef<number | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -334,6 +337,11 @@ export default function ChatInput({
   const handleSend = async () => {
     if (busy || !canSend) return;
 
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    onTypingChange?.(false);
     const message = content.trim();
 
     try {
@@ -357,6 +365,33 @@ export default function ChatInput({
       setSubmitting(false);
     }
   };
+
+  const handleContentChange = (nextContent: string) => {
+    setContent(nextContent);
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+
+    const isTyping = nextContent.trim().length > 0;
+    onTypingChange?.(isTyping);
+    if (isTyping && onTypingChange) {
+      typingTimerRef.current = window.setTimeout(() => {
+        typingTimerRef.current = null;
+        onTypingChange(false);
+      }, 1_800);
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (typingTimerRef.current !== null) {
+        window.clearTimeout(typingTimerRef.current);
+      }
+      onTypingChange?.(false);
+    },
+    [onTypingChange]
+  );
 
   // ============================================
   // KEYBOARD SHORTCUTS
@@ -612,9 +647,7 @@ export default function ChatInput({
                 rows={1}
                 value={content}
                 disabled={busy}
-                onChange={(event) =>
-                  setContent(event.target.value)
-                }
+                onChange={(event) => handleContentChange(event.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
                 aria-label="Write a message"

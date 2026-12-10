@@ -15,6 +15,7 @@ import useApp from "@/lib/useApp";
 import { supabase } from "@/lib/supabase-client.js";
 import { playReceivedSound, unlockSound } from "@/components/PlaySound";
 import { usePresence } from "@/hooks/usePresence";
+import { useTyping } from "@/hooks/useTyping";
 import {
   getThemeSnapshot,
   subscribeToTheme,
@@ -1211,6 +1212,20 @@ export default function HomePage({
     blockedGroupChats.find((chat) => chat.id === selectedChatId) ??
     null;
 
+  const typingPeerIds =
+    selectedChat?.kind === "group"
+      ? groupMemberIdsById[selectedChat.id] ?? []
+      : selectedChat?.kind === "member"
+        ? [selectedChat.id]
+        : [];
+  const { typingUserIds, setTyping } = useTyping(
+    authenticatedUserId,
+    selectedChat?.kind === "group" || selectedChat?.kind === "member"
+      ? selectedChat.id
+      : null,
+    typingPeerIds
+  );
+
   const updateChatActivity = useCallback(
     (chatId: string, message: Message | undefined) => {
       setChatActivity((current) => {
@@ -2265,6 +2280,8 @@ export default function HomePage({
             }
             ownPresenceError={presence.ownStatusError}
             presenceNow={presence.now}
+            typingUserIds={typingUserIds}
+            onTypingChange={setTyping}
             onBack={handleBack}
             onSelectMemberChat={handleSelectChat}
             onSelectGroupChat={handleSelectChat}
