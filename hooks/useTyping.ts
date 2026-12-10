@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase-client.js";
 
 const TYPING_EXPIRY_MS = 4_500;
-const TYPING_BROADCAST_INTERVAL_MS = 1_200;
+const TYPING_PRESENCE_INTERVAL_MS = 1_200;
 
 interface TypingSignal {
   user_id: string;
   is_typing: boolean;
+  updated_at: number;
 }
 
 interface TypingState {
@@ -25,11 +25,17 @@ function parseTypingSignal(value: unknown): TypingSignal | null {
     typeof value.user_id !== "string" ||
     !("is_typing" in value) ||
     typeof value.is_typing !== "boolean"
+    || !("updated_at" in value)
+    || typeof value.updated_at !== "number"
   ) {
     return null;
   }
 
-  return { user_id: value.user_id, is_typing: value.is_typing };
+  return {
+    user_id: value.user_id,
+    is_typing: value.is_typing,
+    updated_at: value.updated_at,
+  };
 }
 
 export function useTyping(
@@ -41,7 +47,6 @@ export function useTyping(
     conversationId: null,
     userIds: [],
   });
-  const channelRef = useRef<RealtimeChannel | null>(null);
   const channelReadyRef = useRef(false);
   const isTypingRef = useRef(false);
   const lastBroadcastAtRef = useRef(0);
@@ -58,26 +63,26 @@ export function useTyping(
     let active = true;
     const peers = new Set(peerUserIdsKey.split("|"));
     const expiryTimers = new Map<string, number>();
-    let lastBroadcastAt = 0;
     const channel = supabase.channel(`typing:${conversationId}`, {
-      config: { broadcast: { self: false } },
+      config: { presence: { key: userId } },
     });
-    channelRef.current = channel;
     channelReadyRef.current = false;
 
     const sendSignal = (isTyping: boolean) => {
       if (!channelReadyRef.current) return;
       const now = Date.now();
-      if (isTyping && now - lastBroadcastAt < TYPING_BROADCAST_INTERVAL_MS) {
+      if (
+        isTyping &&
+        now - lastBroadcastAtRef.current < TYPING_PRESENCE_INTERVAL_MS
+      ) {
         return;
       }
-      lastBroadcastAt = now;
       lastBroadcastAtRef.current = now;
       void channel
-        .send({
-          type: "broadcast",
-          event: "typing",
-          payload: { user_id: userId, is_typing: isTyping },
+        .track({
+          user_id: userId,
+          is_typing: isTyping,
+          updated_at: now,
         })
         .then((result) => {
           if (result !== "ok") {
@@ -103,43 +108,58 @@ export function useTyping(
       }));
     };
 
-    channel
-      .on("broadcast", { event: "typing" }, ({ payload }: { payload: unknown }) => {
-        if (!active) return;
-        const signal = parseTypingSignal(payload);
-        if (!signal || signal.user_id === userId || !peers.has(signal.user_id)) {
-          return;
+    const syncTypingUsers = () => {
+      if (!active) return;
+      const currentTypingUsers = new Set<string>();
+      for (const [presenceKey, sessions] of Object.entries(channel.presenceState())) {
+        if (presenceKey === userId || !peers.has(presenceKey) || !Array.isArray(sessions)) {
+          continue;
         }
-
-        if (!signal.is_typing) {
-          stopShowingUser(signal.user_id);
-          return;
+        if (
+          sessions.some((session: unknown) => {
+            const signal = parseTypingSignal(session);
+            return (
+              signal?.user_id === presenceKey &&
+              signal.is_typing &&
+              Date.now() - signal.updated_at <= TYPING_EXPIRY_MS
+            );
+          })
+        ) {
+          currentTypingUsers.add(presenceKey);
         }
+      }
 
-        const oldTimer = expiryTimers.get(signal.user_id);
+      for (const [typingUserId, timer] of expiryTimers) {
+        if (!currentTypingUsers.has(typingUserId)) {
+          window.clearTimeout(timer);
+          expiryTimers.delete(typingUserId);
+        }
+      }
+      for (const typingUserId of currentTypingUsers) {
+        const oldTimer = expiryTimers.get(typingUserId);
         if (oldTimer !== undefined) window.clearTimeout(oldTimer);
         expiryTimers.set(
-          signal.user_id,
+          typingUserId,
           window.setTimeout(
-            () => stopShowingUser(signal.user_id),
+            () => stopShowingUser(typingUserId),
             TYPING_EXPIRY_MS
           )
         );
-        setTypingState((current) => ({
-          conversationId,
-          userIds:
-            current.conversationId === conversationId
-              ? current.userIds.includes(signal.user_id)
-                ? current.userIds
-                : [...current.userIds, signal.user_id]
-              : [signal.user_id],
-        }));
-      })
+      }
+
+      setTypingState({ conversationId, userIds: [...currentTypingUsers] });
+    };
+
+    channel
+      .on("presence", { event: "sync" }, syncTypingUsers)
+      .on("presence", { event: "join" }, syncTypingUsers)
+      .on("presence", { event: "leave" }, syncTypingUsers)
       .subscribe((status) => {
         if (!active) return;
         channelReadyRef.current = status === "SUBSCRIBED";
-        if (status === "SUBSCRIBED" && isTypingRef.current) {
-          sendSignal(true);
+        if (status === "SUBSCRIBED") {
+          sendSignal(isTypingRef.current);
+          syncTypingUsers();
         }
       });
 
@@ -150,7 +170,6 @@ export function useTyping(
       sendSignalRef.current = () => undefined;
       for (const timer of expiryTimers.values()) window.clearTimeout(timer);
       expiryTimers.clear();
-      if (channelRef.current === channel) channelRef.current = null;
       void supabase.removeChannel(channel);
     };
   }, [conversationId, peerUserIdsKey, userId]);
@@ -159,7 +178,7 @@ export function useTyping(
     if (isTypingRef.current === isTyping) {
       if (
         isTyping &&
-        Date.now() - lastBroadcastAtRef.current >= TYPING_BROADCAST_INTERVAL_MS
+        Date.now() - lastBroadcastAtRef.current >= TYPING_PRESENCE_INTERVAL_MS
       ) {
         sendSignalRef.current(true);
       }

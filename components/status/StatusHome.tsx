@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Plus,
-  RefreshCw,
   Sparkles,
 } from "lucide-react";
 
@@ -155,64 +154,35 @@ export default function StatusHome({
           : "bg-[#F8F7FC] text-[#191329]"
       }`}
     >
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        {/* Page heading */}
-        <div className="mb-7 flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
+      <header className={`sticky top-0 z-30 border-b backdrop-blur-xl ${isDark ? "border-[#302844] bg-[#090714]/90" : "border-[#E8E2F0] bg-white/90"}`}>
+        <div className="mx-auto flex min-h-[76px] w-full max-w-6xl items-center gap-4 px-4 sm:px-6 lg:px-8">
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
                 aria-label="Back to conversations"
-                className={`flex size-10 shrink-0 items-center justify-center rounded-xl border transition ${
+                className={`flex size-10 shrink-0 items-center justify-center rounded-xl transition ${
                   isDark
-                    ? "border-white/[0.08] text-slate-300 hover:bg-white/[0.06]"
-                    : "border-[#E8E2F0] text-[#7C3AED] hover:bg-[#F1EDFA]"
+                    ? "text-slate-300 hover:bg-white/[0.06]"
+                    : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                 }`}
               >
                 <ArrowLeft size={19} />
               </button>
             )}
             <div className="min-w-0">
-            <div className="mb-2 flex items-center gap-2">
-              <Sparkles
-                size={15}
-                className="text-[#A78BFA]"
-              />
-
-              <span className={`text-[10px] font-bold uppercase tracking-[0.24em] ${isDark ? "text-[#C4B5FD]" : "text-[#6D28D9]"}`}>
-                Your moments
-              </span>
-            </div>
-
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="text-lg font-bold tracking-tight">
               Status
             </h1>
 
-            <p className={`mt-1 text-sm ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
+            <p className={`mt-0.5 text-xs ${isDark ? "text-slate-500" : "text-[#706B80]"}`}>
               Share moments. Stay connected.
             </p>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label="Refresh statuses"
-            className={`flex h-11 w-11 items-center justify-center rounded-2xl border transition hover:border-[#A78BFA]/30 hover:bg-[#7C3AED]/10 hover:text-[#7C3AED] disabled:opacity-40 ${
-              isDark
-                ? "border-white/[0.08] bg-white/[0.035] text-slate-400"
-                : "border-[#E8E2F0] bg-white text-[#706B80]"
-            }`}
-          >
-            <RefreshCw
-              size={17}
-              className={loading ? "animate-spin" : ""}
-            />
-          </button>
         </div>
+      </header>
 
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         {/* Your own status */}
         <div className={`mb-8 overflow-hidden rounded-[28px] border p-5 sm:p-6 ${
           isDark

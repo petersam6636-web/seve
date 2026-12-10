@@ -1566,36 +1566,38 @@ export default function RightPanel({
         {/* SETTINGS HEADER */}
 
         <header
-          className="flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8"
+          className={`h-[76px] shrink-0 border-b ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}
         >
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Go back"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-              isDark
-                ? "text-[#C4B5FD] hover:bg-[#201A35]"
-                : "text-[#7C3AED] hover:bg-[#F1EDFA]"
-            }`}
-          >
-            <ArrowLeft size={21} />
-          </button>
+          <div className="mx-auto flex h-full w-full max-w-6xl items-center gap-3 px-5 md:px-8">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Go back"
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                isDark
+                  ? "text-[#C4B5FD] hover:bg-[#201A35]"
+                  : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+              }`}
+            >
+              <ArrowLeft size={21} />
+            </button>
 
-          <div>
-            <h2 className="text-base font-bold">
-              Settings
-            </h2>
+            <div>
+              <h2 className="text-base font-bold">
+                Settings
+              </h2>
 
-            <p className={`text-xs ${subtleText}`}>
-              Manage your chat experience
-            </p>
+              <p className={`text-xs ${subtleText}`}>
+                Manage your chat experience
+              </p>
+            </div>
           </div>
         </header>
 
         {/* SETTINGS CONTENT */}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 pb-28 md:p-8 md:pb-8">
-          <div className="mx-auto max-w-3xl space-y-7">
+          <div className="mx-auto w-full max-w-6xl space-y-7">
             {membersError && (
               <p
                 role="alert"
