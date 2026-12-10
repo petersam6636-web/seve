@@ -63,8 +63,9 @@ export default function RegisterPage() {
 
     let active = true;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN") {
-        redirectTo(getAdminDestination(session?.user) ?? "/home");
+      if (event === "INITIAL_SESSION" || event === "SIGNED_IN") {
+        if (!session) return;
+        redirectTo(getAdminDestination(session.user) ?? "/home");
       }
     });
 
@@ -162,7 +163,7 @@ export default function RegisterPage() {
     <main className="flex min-h-[100svh] w-full flex-col items-center justify-center bg-[#F8F7FC] px-4 py-4 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]">
       <section
         aria-labelledby="auth-title"
-        className="w-full max-w-[400px] rounded-2xl border border-[#E8E2F0] bg-white p-5 shadow-[0_16px_44px_rgba(34,20,66,0.07)] dark:border-[#302844] dark:bg-[#151225] dark:shadow-black/20 sm:p-6"
+        className="w-full max-w-[400px] rounded-2xl border border-[#E8E2F0] bg-white p-5 shadow-[0_24px_60px_rgba(52,30,91,0.18),0_4px_14px_rgba(25,19,41,0.08)] dark:border-[#302844] dark:bg-[#151225] dark:shadow-[0_28px_70px_rgba(0,0,0,0.55),0_0_28px_rgba(124,58,237,0.12)] sm:p-6"
       >
         <Link
           aria-label="ServeNext home"
@@ -180,9 +181,6 @@ export default function RegisterPage() {
         </Link>
 
         <div className="mb-4 mt-4">
-          <span className="text-[10px] font-bold tracking-[0.13em] text-[#7C3AED] dark:text-[#A78BFA]">
-            YOUR SPACE, YOUR PEOPLE
-          </span>
           <h1 className="mb-1.5 mt-2 text-[26px] font-bold leading-[1.15]" id="auth-title">
             {mode === "sign-in" ? "Welcome back" : "Create your account"}
           </h1>
