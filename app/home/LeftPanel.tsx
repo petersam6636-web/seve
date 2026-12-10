@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 
 import {
   Search,
@@ -489,9 +490,13 @@ export default function LeftPanel({
         ) : (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
-              <MessageCircle size={21} />
-            </div>
+            <Image
+              src="/servenext-logo.png"
+              alt=""
+              width={40}
+              height={40}
+              className="size-10 rounded-xl object-cover"
+            />
 
             <div>
               <h1 className="text-lg font-bold tracking-tight">

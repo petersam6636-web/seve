@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -322,9 +323,13 @@ export default function AdminDashboard({
               href="/home/admin"
               className="flex items-center gap-3 text-inherit no-underline"
             >
-              <span className="grid size-10 place-items-center rounded-2xl bg-[#7C3AED] text-white shadow-lg shadow-violet-500/20">
-                <BellRing size={20} />
-              </span>
+              <Image
+                src="/servenext-logo.png"
+                alt=""
+                width={40}
+                height={40}
+                className="size-10 rounded-xl object-cover"
+              />
               <span>
                 <span className="block text-sm font-bold tracking-tight">
                   ServeNext Admin

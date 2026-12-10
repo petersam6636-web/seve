@@ -1033,7 +1033,7 @@ export default function HomePage({
                     "New message",
                   {
                     body,
-                    icon: "/househub_logo.png",
+                    icon: "/servenext-logo.png",
                     tag: messageId ?? undefined,
                   }
                 );

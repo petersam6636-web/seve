@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, LockKeyhole, MessageCircle } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, LockKeyhole } from "lucide-react";
 import { supabase } from "@/lib/supabase-client.js";
 
 export default function ForgetPasswordPage() {
@@ -95,9 +96,13 @@ export default function ForgetPasswordPage() {
           className="inline-flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.035em] text-[#191329] no-underline dark:text-[#F5F3FF]"
           href="/"
         >
-          <span className="grid size-9 place-items-center rounded-xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#A78BFA]">
-            <MessageCircle size={21} />
-          </span>
+          <Image
+            src="/servenext-logo.png"
+            alt=""
+            width={40}
+            height={40}
+            className="size-10 rounded-xl object-cover"
+          />
           <span>ServeNext</span>
         </Link>
         <div className="mb-6 mt-[34px]">
