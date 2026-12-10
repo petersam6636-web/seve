@@ -288,7 +288,7 @@ export default function AdminDashboard({
               : "border-[#E8E2F0] bg-white/90"
           }`}
         >
-          <div className="flex min-h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex min-h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <Link
               href="/home/admin"
               className="flex items-center gap-3 text-inherit no-underline"
