@@ -10,7 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/supabase-client.js";
 import { getAdminDestination } from "@/lib/role-routing";
 
@@ -162,7 +162,7 @@ export default function RegisterPage() {
     <main className="flex min-h-[100svh] w-full flex-col items-center justify-center bg-[#F8F7FC] px-4 py-4 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]">
       <section
         aria-labelledby="auth-title"
-        className="w-full max-w-[400px] rounded-2xl border border-[#E8E2F0] bg-white p-6 shadow-[0_16px_44px_rgba(34,20,66,0.07)] dark:border-[#302844] dark:bg-[#151225] dark:shadow-black/20 sm:p-7"
+        className="w-full max-w-[400px] rounded-2xl border border-[#E8E2F0] bg-white p-5 shadow-[0_16px_44px_rgba(34,20,66,0.07)] dark:border-[#302844] dark:bg-[#151225] dark:shadow-black/20 sm:p-6"
       >
         <Link
           aria-label="ServeNext home"
@@ -179,7 +179,7 @@ export default function RegisterPage() {
           <span>ServeNext</span>
         </Link>
 
-        <div className="mb-5 mt-5">
+        <div className="mb-4 mt-4">
           <span className="text-[10px] font-bold tracking-[0.13em] text-[#7C3AED] dark:text-[#A78BFA]">
             YOUR SPACE, YOUR PEOPLE
           </span>
@@ -339,10 +339,6 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <p className="mt-4 flex items-center justify-center gap-[7px] text-center text-[11px] text-[#706B80] dark:text-[#AAA3BB]">
-          <LockKeyhole aria-hidden="true" size={15} />
-          Your account is protected with secure authentication.
-        </p>
       </section>
     </main>
   );

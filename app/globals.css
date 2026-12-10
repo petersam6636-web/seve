@@ -4,6 +4,15 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+.hide-scrollbars {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hide-scrollbars::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes chat-pop-in {
   from {
     opacity: 0;
