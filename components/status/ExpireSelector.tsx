@@ -1,12 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Clock3, ShieldCheck } from "lucide-react";
+import { Minus, Plus, Clock3, ShieldCheck } from "lucide-react";
 
 const MIN_MINUTES = 5;
 const MAX_MINUTES = 7 * 24 * 60;
-const ROW_HEIGHT = 40;
-
 type ExpireSelectorProps = {
   valueMinutes: number;
   onChange: (minutes: number) => void;
@@ -14,99 +11,72 @@ type ExpireSelectorProps = {
   isDark: boolean;
 };
 
-type WheelColumnProps = {
+type TimeUnitStepperProps = {
   label: string;
   value: number;
-  max: number;
   isDark: boolean;
   disabled: boolean;
-  onChange: (value: number) => void;
+  canDecrease: boolean;
+  canIncrease: boolean;
+  onChange: (change: number) => void;
 };
 
-function WheelColumn({
+function TimeUnitStepper({
   label,
   value,
-  max,
   isDark,
   disabled,
+  canDecrease,
+  canIncrease,
   onChange,
-}: WheelColumnProps) {
-  const wheelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (wheelRef.current) {
-      wheelRef.current.scrollTo({
-        top: value * ROW_HEIGHT,
-        behavior: "auto",
-      });
-    }
-  }, [value]);
-
-  const updateFromScroll = (scrollTop: number) => {
-    const nextValue = Math.min(
-      max,
-      Math.max(0, Math.round(scrollTop / ROW_HEIGHT))
-    );
-    if (nextValue !== value) onChange(nextValue);
-  };
-
+}: TimeUnitStepperProps) {
   return (
-    <div className="min-w-0 flex-1 text-center">
-      <p className={`mb-2 text-[10px] font-bold uppercase tracking-[0.16em] ${
+    <div className={`min-w-0 rounded-2xl border p-3 text-center ${
+      isDark ? "border-[#302844] bg-[#090714]" : "border-[#E8E2F0] bg-[#F8F7FC]"
+    }`}>
+      <p className={`mb-3 text-[10px] font-bold uppercase tracking-[0.16em] ${
         isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
       }`}>
         {label}
       </p>
-      <div className="relative">
-        <div
-          ref={wheelRef}
-          role="listbox"
-          aria-label={label}
-          aria-valuenow={value}
-          aria-valuemin={0}
-          aria-valuemax={max}
-          tabIndex={disabled ? -1 : 0}
-          onScroll={(event) => updateFromScroll(event.currentTarget.scrollTop)}
-          onKeyDown={(event) => {
-            const direction =
-              event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-            if (!direction) return;
-            event.preventDefault();
-            onChange(Math.min(max, Math.max(0, value + direction)));
-          }}
-          className={`mobile-hide-scrollbars h-40 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-2xl border py-[60px] outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+      <div role="group" aria-label={`${label} duration`} className="flex items-center justify-between gap-1">
+        <button
+          type="button"
+          aria-label={`Decrease ${label.toLowerCase()}`}
+          title={`Decrease ${label.toLowerCase()}`}
+          disabled={disabled || !canDecrease}
+          onClick={() => onChange(-1)}
+          className={`grid size-9 shrink-0 place-items-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-35 ${
             isDark
-              ? "border-[#302844] bg-[#090714]"
-              : "border-[#E8E2F0] bg-[#F8F7FC]"
+              ? "text-[#C4B5FD] hover:bg-[#201A35]"
+              : "text-[#6D28D9] hover:bg-[#E9DDFB]"
           }`}
         >
-          {Array.from({ length: max + 1 }, (_, option) => (
-            <button
-              key={option}
-              type="button"
-              role="option"
-              aria-selected={value === option}
-              tabIndex={value === option ? 0 : -1}
-              disabled={disabled}
-              onClick={() => onChange(option)}
-              className={`flex h-10 w-full snap-center items-center justify-center text-lg font-semibold tabular-nums transition disabled:cursor-not-allowed ${
-                option === value
-                  ? isDark
-                    ? "bg-[#302844]/70 text-[#F5F3FF]"
-                    : "bg-[#F1EDFA] text-[#4C1D95]"
-                  : isDark
-                    ? "text-[#706B80] hover:text-[#AAA3BB]"
-                    : "text-[#AAA3BB] hover:text-[#706B80]"
-              }`}
-            >
-              {String(option).padStart(2, "0")}
-            </button>
-          ))}
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-1 top-1/2 h-10 -translate-y-1/2 rounded-xl border border-[#A78BFA]/40"
-        />
+          <Minus size={17} />
+        </button>
+        <span
+          aria-live="polite"
+          aria-label={`${value} ${label.toLowerCase()}`}
+          className={`min-w-0 flex-1 text-2xl font-bold tabular-nums ${
+            isDark ? "text-[#F5F3FF]" : "text-[#191329]"
+          }`}
+        >
+          {String(value).padStart(2, "0")}
+        </span>
+        <button
+          type="button"
+          aria-label={`Increase ${label.toLowerCase()}`}
+          title={`Increase ${label.toLowerCase()}`}
+          disabled={disabled || !canIncrease}
+          onClick={() => onChange(1)}
+          className={`grid size-9 shrink-0 place-items-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-35 ${
+            isDark
+              ? "text-[#C4B5FD] hover:bg-[#201A35]"
+              : "text-[#6D28D9] hover:bg-[#E9DDFB]"
+          }`}
+        >
+          <Plus size={17} />
+        </button>
       </div>
     </div>
   );
@@ -141,17 +111,31 @@ export default function ExpireSelector({
   const days = Math.floor(safeValue / 1440);
   const hours = Math.floor((safeValue % 1440) / 60);
   const minutes = safeValue % 60;
-  const expirationDate = new Date(Date.now() + safeValue * 60_000);
 
   const updateDuration = (
     unit: "days" | "hours" | "minutes",
-    nextValue: number
+    change: number
   ) => {
+    const currentValue = unit === "days" ? days : unit === "hours" ? hours : minutes;
+    const maximum = unit === "days" ? 7 : unit === "hours" ? 23 : 59;
+    const nextValue = Math.min(maximum, Math.max(0, currentValue + change));
     const nextDays = unit === "days" ? nextValue : days;
     const nextHours = unit === "hours" ? nextValue : hours;
     const nextMinutes = unit === "minutes" ? nextValue : minutes;
     const total = nextDays * 1440 + nextHours * 60 + nextMinutes;
     onChange(Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, total)));
+  };
+
+  const canDecrease = (unit: "days" | "hours" | "minutes") => {
+    const unitValue = unit === "days" ? days : unit === "hours" ? hours : minutes;
+    return unitValue > 0 && safeValue > MIN_MINUTES;
+  };
+
+  const canIncrease = (unit: "days" | "hours" | "minutes") => {
+    const unitValue = unit === "days" ? days : unit === "hours" ? hours : minutes;
+    const unitMax = unit === "days" ? 7 : unit === "hours" ? 23 : 59;
+    const step = unit === "days" ? 1440 : unit === "hours" ? 60 : 1;
+    return unitValue < unitMax && safeValue + step <= MAX_MINUTES;
   };
 
   return (
@@ -176,36 +160,39 @@ export default function ExpireSelector({
           <p className={`text-xs ${
             isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
           }`}>
-            Scroll each wheel to set how long it stays visible.
+            Use plus and minus to set how long it stays visible.
           </p>
         </div>
         <ShieldCheck className="ml-auto text-[#7C3AED] dark:text-[#A78BFA]" size={19} />
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <WheelColumn
+        <TimeUnitStepper
           label="Days"
           value={days}
-          max={7}
           isDark={isDark}
           disabled={disabled}
-          onChange={(value) => updateDuration("days", value)}
+          canDecrease={canDecrease("days")}
+          canIncrease={canIncrease("days")}
+          onChange={(change) => updateDuration("days", change)}
         />
-        <WheelColumn
+        <TimeUnitStepper
           label="Hours"
           value={hours}
-          max={23}
           isDark={isDark}
           disabled={disabled}
-          onChange={(value) => updateDuration("hours", value)}
+          canDecrease={canDecrease("hours")}
+          canIncrease={canIncrease("hours")}
+          onChange={(change) => updateDuration("hours", change)}
         />
-        <WheelColumn
+        <TimeUnitStepper
           label="Minutes"
           value={minutes}
-          max={59}
           isDark={isDark}
           disabled={disabled}
-          onChange={(value) => updateDuration("minutes", value)}
+          canDecrease={canDecrease("minutes")}
+          canIncrease={canIncrease("minutes")}
+          onChange={(change) => updateDuration("minutes", change)}
         />
       </div>
 
@@ -225,10 +212,7 @@ export default function ExpireSelector({
         <p className={`mt-1 text-xs ${
           isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
         }`}>
-          {expirationDate.toLocaleString(undefined, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
+          Countdown begins when you share the status.
         </p>
       </div>
       <p className={`mt-4 text-[11px] ${
