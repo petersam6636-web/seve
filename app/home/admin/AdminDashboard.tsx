@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +22,6 @@ import {
   Activity,
   BellRing,
   CheckCheck,
-  ListChecks,
   LogOut,
   Megaphone,
   Moon,
@@ -118,6 +124,12 @@ export default function AdminDashboard({
   const [returnTab, setReturnTab] = useState<"home" | "settings">("home");
   const [theme, setTheme] = useState<ChatTheme>(initialTheme);
   const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot>(initialSnapshot);
+  const [optimisticRecentAnnouncements, removeOptimisticAnnouncements] =
+    useOptimistic(
+      snapshot.recentAnnouncements,
+      (announcements, deletedIds: string[]) =>
+        announcements.filter(({ id }) => !deletedIds.includes(id))
+    );
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [announcementError, setAnnouncementError] = useState<string | null>(null);
   const [optimisticAnnouncements, setOptimisticAnnouncements] = useState<
@@ -132,7 +144,9 @@ export default function AdminDashboard({
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const announcementLongPressTimer = useRef<number | null>(null);
-  const suppressNextAnnouncementClick = useRef(false);
+  const [announcementActionId, setAnnouncementActionId] = useState<string | null>(
+    null
+  );
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -237,37 +251,42 @@ export default function AdminDashboard({
     }
   };
 
-  const handleDeleteSelectedAnnouncements = async () => {
+  const handleDeleteSelectedAnnouncements = () => {
     if (selectedAnnouncementIds.length === 0 || isDeletingAnnouncements) return;
 
     const ids = [...selectedAnnouncementIds];
     setAnnouncementError(null);
     setIsDeletingAnnouncements(true);
-    try {
-      const result = await deleteAdminAnnouncements(authenticatedUserId, ids);
-      setSnapshot((current) => ({
-        ...current,
-        announcements: Math.max(0, current.announcements - result.deletedIds.length),
-        recentAnnouncements: current.recentAnnouncements.filter(
-          ({ id }) => !result.deletedIds.includes(id)
-        ),
-      }));
-      setSelectedAnnouncementIds([]);
-      setIsSelectingAnnouncements(false);
-      setIsDeleteConfirmationOpen(false);
-      await refreshDashboard();
-      if (result.attachmentCleanupError) {
-        setAnnouncementError(
-          `Announcements were deleted, but some attachments could not be removed: ${result.attachmentCleanupError}`
-        );
+    startTransition(async () => {
+      removeOptimisticAnnouncements(ids);
+      try {
+        const result = await deleteAdminAnnouncements(authenticatedUserId, ids);
+        setSnapshot((current) => ({
+          ...current,
+          announcements: Math.max(
+            0,
+            current.announcements - result.deletedIds.length
+          ),
+          recentAnnouncements: current.recentAnnouncements.filter(
+            ({ id }) => !result.deletedIds.includes(id)
+          ),
+        }));
+        setSelectedAnnouncementIds([]);
+        setIsSelectingAnnouncements(false);
+        setIsDeleteConfirmationOpen(false);
+        if (result.attachmentCleanupError) {
+          setAnnouncementError(
+            `Announcements were deleted, but some attachments could not be removed: ${result.attachmentCleanupError}`
+          );
+        }
+      } catch (error) {
+        console.error("Could not delete selected announcements:", error);
+        setAnnouncementError(errorText(error));
+        setIsDeleteConfirmationOpen(false);
+      } finally {
+        setIsDeletingAnnouncements(false);
       }
-    } catch (error) {
-      console.error("Could not delete selected announcements:", error);
-      setAnnouncementError(errorText(error));
-      setIsDeleteConfirmationOpen(false);
-    } finally {
-      setIsDeletingAnnouncements(false);
-    }
+    });
   };
 
   const toggleAnnouncementSelection = (announcementId: string) => {
@@ -288,13 +307,16 @@ export default function AdminDashboard({
   const beginAnnouncementLongPress = (announcementId: string) => {
     if (isSelectingAnnouncements || isDeletingAnnouncements) return;
     clearAnnouncementLongPress();
-    suppressNextAnnouncementClick.current = false;
     announcementLongPressTimer.current = window.setTimeout(() => {
       announcementLongPressTimer.current = null;
-      suppressNextAnnouncementClick.current = true;
-      setSelectedAnnouncementIds([announcementId]);
-      setIsSelectingAnnouncements(true);
-    }, 550);
+      setAnnouncementActionId(announcementId);
+    }, 700);
+  };
+
+  const startAnnouncementSelection = (announcementId: string) => {
+    setAnnouncementActionId(null);
+    setSelectedAnnouncementIds([announcementId]);
+    setIsSelectingAnnouncements(true);
   };
 
   useEffect(
@@ -622,7 +644,7 @@ export default function AdminDashboard({
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                   {isSelectingAnnouncements ? (
                     <>
-                      <span className={`hidden text-xs sm:inline ${mutedText}`}>
+                      <span className={`text-xs ${mutedText}`}>
                         {selectedAnnouncementIds.length} selected
                       </span>
                       <button
@@ -657,32 +679,10 @@ export default function AdminDashboard({
                       </button>
                     </>
                   ) : (
-                    <>
-                      <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
-                        <span className="size-2 rounded-full bg-emerald-500" />
-                        {snapshot?.registeredUsers ?? 0} recipients
-                      </span>
-                      {(snapshot?.recentAnnouncements.length ?? 0) > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedAnnouncementIds([]);
-                            setIsSelectingAnnouncements(true);
-                          }}
-                          aria-label="Select announcements to delete"
-                          aria-pressed={isSelectingAnnouncements}
-                          disabled={isPublishing}
-                          className={`inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition ${
-                            isDark
-                              ? "text-[#C4B5FD] hover:bg-white/[0.07]"
-                              : "text-[#6D28D9] hover:bg-[#F1EDFA]"
-                          }`}
-                        >
-                          <ListChecks size={18} />
-                          <span className="hidden sm:inline">Select</span>
-                        </button>
-                      )}
-                    </>
+                    <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
+                      <span className="size-2 rounded-full bg-emerald-500" />
+                      {snapshot?.registeredUsers ?? 0} recipients
+                    </span>
                   )}
                 </div>
               </div>
@@ -701,7 +701,7 @@ export default function AdminDashboard({
                 </p>
               )}
               {[
-                ...(snapshot?.recentAnnouncements ?? []),
+                ...optimisticRecentAnnouncements,
                 ...optimisticAnnouncements,
               ]
                 .sort((left, right) =>
@@ -722,10 +722,6 @@ export default function AdminDashboard({
                           : ""
                       }`}
                       onClick={(event) => {
-                        if (suppressNextAnnouncementClick.current) {
-                          suppressNextAnnouncementClick.current = false;
-                          return;
-                        }
                         if (
                           !isSelectingAnnouncements ||
                           pending ||
@@ -738,28 +734,94 @@ export default function AdminDashboard({
                       }}
                     >
                       {isSelectingAnnouncements && !pending && (
-                        <input
-                          type="checkbox"
-                          checked={selectedAnnouncementIds.includes(announcement.id)}
-                          disabled={isDeletingAnnouncements}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={() =>
-                            toggleAnnouncementSelection(announcement.id)
-                          }
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={selectedAnnouncementIds.includes(
+                            announcement.id
+                          )}
                           aria-label={`Select announcement from ${formatAnnouncementDate(announcement.created_at)}`}
-                          className="size-5 shrink-0 accent-[#7C3AED]"
-                        />
+                          disabled={isDeletingAnnouncements}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleAnnouncementSelection(announcement.id);
+                          }}
+                          className="grid size-8 shrink-0 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                        >
+                          <span
+                            className={`grid size-5 place-items-center rounded-full border-2 transition ${
+                              selectedAnnouncementIds.includes(announcement.id)
+                                ? "border-[#7C3AED] bg-[#7C3AED]"
+                                : isDark
+                                  ? "border-[#8B7AA7] bg-[#151225]"
+                                  : "border-[#B8ACC9] bg-white"
+                            }`}
+                          >
+                            {selectedAnnouncementIds.includes(announcement.id) && (
+                              <span className="size-2 rounded-full bg-white" />
+                            )}
+                          </span>
+                        </button>
                       )}
                       <div
-                        className="max-w-[85%] touch-manipulation select-none rounded-2xl rounded-br-md bg-emerald-600 px-4 py-3 text-white shadow-sm [-webkit-user-select:none] sm:max-w-[75%]"
-                        onPointerDown={() =>
-                          beginAnnouncementLongPress(announcement.id)
-                        }
+                        className="relative max-w-[85%] touch-manipulation select-none rounded-2xl rounded-br-md bg-emerald-600 px-4 py-3 text-white shadow-sm [-webkit-user-select:none] sm:max-w-[75%]"
+                        onPointerDown={() => {
+                          if (!pending) {
+                            beginAnnouncementLongPress(announcement.id);
+                          }
+                        }}
                         onPointerUp={clearAnnouncementLongPress}
                         onPointerLeave={clearAnnouncementLongPress}
                         onPointerCancel={clearAnnouncementLongPress}
                         onContextMenu={(event) => event.preventDefault()}
                       >
+                        {announcementActionId === announcement.id && (
+                          <div
+                            role="menu"
+                            aria-label="Announcement actions"
+                            className={`absolute bottom-[calc(100%+8px)] right-0 z-30 w-40 rounded-xl p-1.5 shadow-xl ring-1 chat-pop-in ${
+                              isDark
+                                ? "bg-[#201A35] text-[#F5F3FF] ring-[#302844]"
+                                : "bg-white text-[#191329] ring-[#E8E2F0]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                              }}
+                              onClick={() =>
+                                startAnnouncementSelection(announcement.id)
+                              }
+                              className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 transition dark:text-red-300 ${
+                                isDark
+                                  ? "hover:bg-red-950/40"
+                                  : "hover:bg-red-50"
+                              }`}
+                            >
+                              <Trash2 size={15} />
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onPointerDown={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                              }}
+                              onClick={() => setAnnouncementActionId(null)}
+                              className={`flex w-full items-center rounded-lg px-3 py-2 text-left text-sm transition ${
+                                isDark
+                                  ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                                  : "text-[#706B80] hover:bg-[#F1EDFA]"
+                              }`}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                         {announcement.content && (
                           <p
                             className="whitespace-pre-wrap break-words text-sm leading-6"
