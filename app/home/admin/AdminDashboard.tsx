@@ -24,6 +24,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
+import { playSentSound } from "@/components/PlaySound";
 import BottomNavigation, {
   type BottomNavigationTab,
 } from "@/components/BottomNavigation";
@@ -176,6 +177,9 @@ export default function AdminDashboard({
     setOptimisticAnnouncements((current) => [...current, optimisticAnnouncement]);
     try {
       await publishAdminAnnouncement(authenticatedUserId, payload);
+      void playSentSound().catch((error: unknown) => {
+        console.error("Could not play the sent-message sound:", error);
+      });
       setSnapshot((current) => ({
         ...current,
         announcements: current.announcements + 1,

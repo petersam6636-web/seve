@@ -3241,9 +3241,11 @@ export default function RightPanel({
             {chat.kind !== "group" && (
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  chat.kind === "member" && chat.isOnline
-                    ? "bg-emerald-500"
-                    : "bg-slate-400"
+                  typingNames.length
+                    ? "animate-pulse bg-[#7C3AED] dark:bg-[#C4B5FD]"
+                    : chat.kind === "member" && chat.isOnline
+                      ? "bg-emerald-500"
+                      : "bg-slate-400"
                 }`}
               />
             )}
@@ -3251,7 +3253,7 @@ export default function RightPanel({
             <p
               className={`truncate text-xs ${
                 typingNames.length
-                  ? "font-medium text-emerald-600 dark:text-emerald-300"
+                  ? "font-semibold text-[#7C3AED] dark:text-[#C4B5FD]"
                   : subtleText
               }`}
               role="status"
