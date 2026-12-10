@@ -3722,7 +3722,18 @@ export default function RightPanel({
                             fontStyle: message.text_italic ? "italic" : "normal",
                           }}
                         >
-                          {body}
+                          {message.text_runs?.length
+                            ? message.text_runs.map((run, index) => (
+                                <span
+                                  key={`${message.id}-run-${index}`}
+                                  className={`${
+                                    run.bold ? "font-bold" : ""
+                                  } ${run.italic ? "italic" : ""}`}
+                                >
+                                  {run.text}
+                                </span>
+                              ))
+                            : body}
                         </p>
                       )}
 
@@ -3824,6 +3835,7 @@ export default function RightPanel({
                   text_alignment: payload.text_alignment ?? "left",
                   text_bold: payload.text_bold ?? false,
                   text_italic: payload.text_italic ?? false,
+                  text_runs: payload.text_runs,
                   attachments: payload.attachments.map((file, index) => ({
                     path: `optimistic/${index}/${file.name}`,
                     name: file.name,

@@ -108,7 +108,11 @@ async function loadAdminSnapshot(
             };
       return {
         id: announcement.id,
-        ...decoded,
+        content: decoded.content,
+        alignment: decoded.alignment,
+        bold: decoded.bold,
+        italic: decoded.italic,
+        text_runs: decoded.runs,
         attachments: parseAnnouncementAttachments(announcement.attachments),
         created_at: announcement.created_at,
       };

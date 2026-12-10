@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -131,6 +131,8 @@ export default function AdminDashboard({
     useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const announcementLongPressTimer = useRef<number | null>(null);
+  const suppressNextAnnouncementClick = useRef(false);
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -196,6 +198,7 @@ export default function AdminDashboard({
       alignment: payload.text_alignment ?? "left",
       bold: payload.text_bold ?? false,
       italic: payload.text_italic ?? false,
+      text_runs: payload.text_runs,
       created_at: new Date().toISOString(),
     };
     setOptimisticAnnouncements((current) => [...current, optimisticAnnouncement]);
@@ -266,6 +269,42 @@ export default function AdminDashboard({
       setIsDeletingAnnouncements(false);
     }
   };
+
+  const toggleAnnouncementSelection = (announcementId: string) => {
+    setSelectedAnnouncementIds((current) =>
+      current.includes(announcementId)
+        ? current.filter((id) => id !== announcementId)
+        : [...current, announcementId]
+    );
+  };
+
+  const clearAnnouncementLongPress = () => {
+    if (announcementLongPressTimer.current !== null) {
+      window.clearTimeout(announcementLongPressTimer.current);
+      announcementLongPressTimer.current = null;
+    }
+  };
+
+  const beginAnnouncementLongPress = (announcementId: string) => {
+    if (isSelectingAnnouncements || isDeletingAnnouncements) return;
+    clearAnnouncementLongPress();
+    suppressNextAnnouncementClick.current = false;
+    announcementLongPressTimer.current = window.setTimeout(() => {
+      announcementLongPressTimer.current = null;
+      suppressNextAnnouncementClick.current = true;
+      setSelectedAnnouncementIds([announcementId]);
+      setIsSelectingAnnouncements(true);
+    }, 550);
+  };
+
+  useEffect(
+    () => () => {
+      if (announcementLongPressTimer.current !== null) {
+        window.clearTimeout(announcementLongPressTimer.current);
+      }
+    },
+    []
+  );
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -682,24 +721,45 @@ export default function AdminDashboard({
                           ? "rounded-2xl bg-[#F1EDFA] p-2 dark:bg-[#201A35]"
                           : ""
                       }`}
+                      onClick={(event) => {
+                        if (suppressNextAnnouncementClick.current) {
+                          suppressNextAnnouncementClick.current = false;
+                          return;
+                        }
+                        if (
+                          !isSelectingAnnouncements ||
+                          pending ||
+                          (event.target instanceof Element &&
+                            event.target.closest("a, button, input"))
+                        ) {
+                          return;
+                        }
+                        toggleAnnouncementSelection(announcement.id);
+                      }}
                     >
                       {isSelectingAnnouncements && !pending && (
                         <input
                           type="checkbox"
                           checked={selectedAnnouncementIds.includes(announcement.id)}
                           disabled={isDeletingAnnouncements}
+                          onClick={(event) => event.stopPropagation()}
                           onChange={() =>
-                            setSelectedAnnouncementIds((current) =>
-                              current.includes(announcement.id)
-                                ? current.filter((id) => id !== announcement.id)
-                                : [...current, announcement.id]
-                            )
+                            toggleAnnouncementSelection(announcement.id)
                           }
                           aria-label={`Select announcement from ${formatAnnouncementDate(announcement.created_at)}`}
                           className="size-5 shrink-0 accent-[#7C3AED]"
                         />
                       )}
-                      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-emerald-600 px-4 py-3 text-white shadow-sm sm:max-w-[75%]">
+                      <div
+                        className="max-w-[85%] touch-manipulation select-none rounded-2xl rounded-br-md bg-emerald-600 px-4 py-3 text-white shadow-sm [-webkit-user-select:none] sm:max-w-[75%]"
+                        onPointerDown={() =>
+                          beginAnnouncementLongPress(announcement.id)
+                        }
+                        onPointerUp={clearAnnouncementLongPress}
+                        onPointerLeave={clearAnnouncementLongPress}
+                        onPointerCancel={clearAnnouncementLongPress}
+                        onContextMenu={(event) => event.preventDefault()}
+                      >
                         {announcement.content && (
                           <p
                             className="whitespace-pre-wrap break-words text-sm leading-6"
@@ -709,7 +769,18 @@ export default function AdminDashboard({
                               fontStyle: announcement.italic ? "italic" : "normal",
                             }}
                           >
-                            {announcement.content}
+                            {announcement.text_runs?.length
+                              ? announcement.text_runs.map((run, index) => (
+                                  <span
+                                    key={`${announcement.id}-run-${index}`}
+                                    className={`${
+                                      run.bold ? "font-bold" : ""
+                                    } ${run.italic ? "italic" : ""}`}
+                                  >
+                                    {run.text}
+                                  </span>
+                                ))
+                              : announcement.content}
                           </p>
                         )}
                         {announcement.attachments.map((attachment) => (

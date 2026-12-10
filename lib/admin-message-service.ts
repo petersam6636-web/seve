@@ -10,6 +10,7 @@ import {
   decodeMessageContent,
   encodeMessageContent,
   type MessageTextFormatting,
+  type MessageTextRun,
 } from "@/lib/message-format";
 
 const ATTACHMENTS_BUCKET = "attachments";
@@ -30,6 +31,7 @@ export interface AdminDashboardSnapshot {
 export interface AdminAnnouncement extends MessageTextFormatting {
   id: string;
   content: string | null;
+  text_runs?: MessageTextRun[];
   attachments: MessageAttachment[];
   created_at: string;
 }
@@ -114,6 +116,7 @@ function parseAdminAnnouncement(value: unknown): AdminAnnouncement {
     alignment: decoded.alignment,
     bold: decoded.bold,
     italic: decoded.italic,
+    text_runs: decoded.runs,
   };
 }
 
@@ -202,6 +205,7 @@ function parseAdminMessageRead(value: unknown): AdminMessageRead {
     text_alignment: decoded.alignment,
     text_bold: decoded.bold,
     text_italic: decoded.italic,
+    text_runs: decoded.runs,
     attachments: parsedAttachments,
     user_id: userId,
     is_read: isRead,
@@ -376,6 +380,7 @@ export async function publishAdminAnnouncement(
     alignment: payload.text_alignment ?? "left",
     bold: payload.text_bold ?? false,
     italic: payload.text_italic ?? false,
+    runs: payload.text_runs,
   });
 
   const { data: profiles, error: profilesError } = await supabase
@@ -470,6 +475,7 @@ export async function publishAdminAnnouncement(
       alignment: payload.text_alignment ?? "left",
       bold: payload.text_bold ?? false,
       italic: payload.text_italic ?? false,
+      text_runs: payload.text_runs,
     };
   } catch (error) {
     if (adminMessageId) {

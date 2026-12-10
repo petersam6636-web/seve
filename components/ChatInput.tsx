@@ -25,7 +25,10 @@ import {
   Bold,
   Italic,
 } from "lucide-react";
-import type { MessageTextAlignment } from "@/lib/message-format";
+import type {
+  MessageTextAlignment,
+  MessageTextRun,
+} from "@/lib/message-format";
 
 // ============================================
 // TYPES
@@ -37,6 +40,7 @@ export interface ChatInputPayload {
   text_alignment?: MessageTextAlignment;
   text_bold?: boolean;
   text_italic?: boolean;
+  text_runs?: MessageTextRun[];
 }
 
 export interface ChatInputProps {
@@ -68,8 +72,6 @@ interface AttachmentOption {
 // ============================================
 // CONSTANTS
 // ============================================
-
-const MAX_TEXTAREA_HEIGHT = 200;
 
 const ATTACHMENT_OPTIONS: AttachmentOption[] = [
   {
@@ -118,6 +120,68 @@ function formatFileSize(size: number): string {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function readFormattedEditor(editor: HTMLDivElement): {
+  content: string;
+  runs: MessageTextRun[];
+} {
+  const runs: MessageTextRun[] = [];
+  let content = "";
+
+  const append = (text: string, bold: boolean, italic: boolean) => {
+    if (!text) return;
+    content += text;
+    const previous = runs[runs.length - 1];
+    if (previous && previous.bold === bold && previous.italic === italic) {
+      previous.text += text;
+    } else {
+      runs.push({ text, bold, italic });
+    }
+  };
+
+  const visit = (node: Node, bold = false, italic = false): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      append(node.textContent ?? "", bold, italic);
+      return;
+    }
+    if (!(node instanceof HTMLElement)) return;
+    if (node.tagName === "BR") {
+      append("\n", bold, italic);
+      return;
+    }
+
+    const block = node.tagName === "DIV" || node.tagName === "P";
+    if (block && content.length > 0 && !content.endsWith("\n")) {
+      append("\n", bold, italic);
+    }
+    const isBold =
+      bold ||
+      node.tagName === "B" ||
+      node.tagName === "STRONG" ||
+      node.style.fontWeight === "bold" ||
+      Number(node.style.fontWeight) >= 600;
+    const isItalic =
+      italic ||
+      node.tagName === "I" ||
+      node.tagName === "EM" ||
+      node.style.fontStyle === "italic";
+    node.childNodes.forEach((child) => visit(child, isBold, isItalic));
+    if (block && content.length > 0 && !content.endsWith("\n")) {
+      append("\n", isBold, isItalic);
+    }
+  };
+
+  editor.childNodes.forEach((child) => visit(child));
+  if (content.endsWith("\n")) {
+    content = content.slice(0, -1);
+    const lastRun = runs[runs.length - 1];
+    if (lastRun?.text.endsWith("\n")) {
+      lastRun.text = lastRun.text.slice(0, -1);
+      if (!lastRun.text) runs.pop();
+    }
+  }
+  return { content, runs };
+}
+
 function getFileIcon(file: File) {
   if (file.type.startsWith("image/")) return ImageIcon;
 
@@ -154,6 +218,7 @@ export default function ChatInput({
     useState<MessageTextAlignment>("left");
   const [textBold, setTextBold] = useState(false);
   const [textItalic, setTextItalic] = useState(false);
+  const [textRuns, setTextRuns] = useState<MessageTextRun[]>([]);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -162,7 +227,7 @@ export default function ChatInput({
     { file: File; url: string }[]
   >([]);
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const typingTimerRef = useRef<number | null>(null);
 
@@ -187,30 +252,6 @@ export default function ChatInput({
       previews.forEach(({ url }) => URL.revokeObjectURL(url));
     };
   }, [attachments]);
-
-  // ============================================
-  // AUTO-RESIZE TEXTAREA
-  // ============================================
-
-  useEffect(() => {
-    const textarea = textareaRef.current;
-
-    if (!textarea) return;
-
-    textarea.style.height = "auto";
-
-    const height = Math.min(
-      textarea.scrollHeight,
-      MAX_TEXTAREA_HEIGHT
-    );
-
-    textarea.style.height = `${height}px`;
-
-    textarea.style.overflowY =
-      textarea.scrollHeight > MAX_TEXTAREA_HEIGHT
-        ? "auto"
-        : "hidden";
-  }, [content]);
 
   // ============================================
   // CLOSE ATTACHMENT MENU ON OUTSIDE CLICK
@@ -269,6 +310,23 @@ export default function ChatInput({
     };
 
     inputs[type].current?.click();
+  };
+
+  const readEditorContent = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const snapshot = readFormattedEditor(editor);
+    setContent(snapshot.content);
+    setTextRuns(snapshot.runs);
+    setTextBold(document.queryCommandState("bold"));
+    setTextItalic(document.queryCommandState("italic"));
+  };
+
+  const applyInlineFormat = (format: "bold" | "italic") => {
+    editorRef.current?.focus();
+    document.execCommand(format, false);
+    readEditorContent();
+    setMenuOpen(false);
   };
 
   // ============================================
@@ -376,8 +434,9 @@ export default function ChatInput({
         content,
         attachments: [...attachments],
         text_alignment: textAlignment,
-        text_bold: textBold,
-        text_italic: textItalic,
+        text_bold: false,
+        text_italic: false,
+        text_runs: textRuns,
       });
 
       // Clear only after successful submission.
@@ -385,10 +444,12 @@ export default function ChatInput({
       setTextAlignment("left");
       setTextBold(false);
       setTextItalic(false);
+      setTextRuns([]);
       setAttachments([]);
       setMenuOpen(false);
 
-      textareaRef.current?.focus();
+      if (editorRef.current) editorRef.current.innerHTML = "";
+      editorRef.current?.focus();
     } catch (error) {
       console.error("Message sending failed:", error);
       onSendError?.(error);
@@ -397,14 +458,14 @@ export default function ChatInput({
     }
   };
 
-  const handleContentChange = (nextContent: string) => {
-    setContent(nextContent);
+  const handleContentChange = () => {
+    readEditorContent();
     if (typingTimerRef.current !== null) {
       window.clearTimeout(typingTimerRef.current);
       typingTimerRef.current = null;
     }
 
-    const isTyping = nextContent.trim().length > 0;
+    const isTyping = Boolean(editorRef.current?.textContent?.trim());
     onTypingChange?.(isTyping);
     if (isTyping && onTypingChange) {
       typingTimerRef.current = window.setTimeout(() => {
@@ -462,8 +523,8 @@ export default function ChatInput({
               role="menu"
               aria-label="Choose an attachment"
               className={`absolute bottom-[calc(100%+12px)] left-0 z-50
-                w-[280px] max-w-[calc(100vw-32px)]
-                overflow-hidden rounded-2xl p-2
+                w-[250px] max-w-[calc(100vw-32px)]
+                overflow-hidden rounded-2xl p-1.5
                 shadow-[0_12px_45px_rgba(0,0,0,0.16)]
                 ring-1 chat-pop-in ${
                 isDark
@@ -471,8 +532,8 @@ export default function ChatInput({
                   : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
               }`}
             >
-              <div className="px-3 pb-2 pt-2">
-                <p className={`text-xs font-semibold ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+              <div className="px-2.5 pb-1.5 pt-1.5">
+                <p className={`text-[10px] font-semibold ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   ATTACH FILES
                 </p>
               </div>
@@ -482,7 +543,7 @@ export default function ChatInput({
                   const Icon = option.icon;
 
                   return (
-                    <button
+                  <button
                       key={option.type}
                       type="button"
                       role="menuitem"
@@ -494,7 +555,7 @@ export default function ChatInput({
                         openFilePicker(option.type)
                       }
                       className={`flex w-full items-center gap-3
-                        rounded-xl px-3 py-3 text-left
+                        rounded-lg px-2.5 py-2 text-left
                         transition-colors disabled:cursor-not-allowed
                         disabled:opacity-40 ${
                         isDark
@@ -503,22 +564,22 @@ export default function ChatInput({
                       }`}
                     >
                       <div
-                        className={`flex size-10 shrink-0 items-center
-                          justify-center rounded-xl ${
+                      className={`flex size-8 shrink-0 items-center
+                        justify-center rounded-lg ${
                           isDark
                             ? "bg-white/[0.08] text-[#C4B5FD]"
                             : "bg-[#F1EDFA] text-[#7C3AED]"
                         }`}
                       >
-                        <Icon size={19} strokeWidth={1.8} />
+                        <Icon size={16} strokeWidth={1.8} />
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className={`text-sm font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
+                        <p className={`text-[13px] font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
                           {option.label}
                         </p>
 
-                        <p className={`mt-0.5 text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                        <p className={`mt-0.5 text-[11px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                           {option.description}
                         </p>
                       </div>
@@ -529,11 +590,11 @@ export default function ChatInput({
 
               <div
                 role="none"
-                className={`mt-2 border-t pt-3 ${
+                className={`mt-1.5 border-t pt-2 ${
                   isDark ? "border-[#302844]" : "border-[#E8E2F0]"
                 }`}
               >
-                <p className={`px-3 pb-2 text-xs font-semibold ${
+                <p className={`px-2 pb-1 text-[10px] font-semibold ${
                   isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
                 }`}>
                   FORMAT TEXT
@@ -548,8 +609,12 @@ export default function ChatInput({
                       aria-label={label}
                       aria-checked={textAlignment === value}
                       title={label}
-                      onClick={() => setTextAlignment(value)}
-                      className={`flex h-10 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        setTextAlignment(value);
+                        setMenuOpen(false);
+                      }}
+                      className={`flex h-8 items-center justify-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                         textAlignment === value
                           ? "bg-[#7C3AED] text-white"
                           : isDark
@@ -569,8 +634,9 @@ export default function ChatInput({
                     aria-label="Bold"
                     aria-checked={textBold}
                     title="Bold"
-                    onClick={() => setTextBold((bold) => !bold)}
-                    className={`flex h-10 items-center justify-center gap-2 rounded-xl text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyInlineFormat("bold")}
+                    className={`flex h-8 items-center justify-center gap-2 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       textBold
                         ? "bg-[#7C3AED] text-white"
                         : isDark
@@ -578,7 +644,7 @@ export default function ChatInput({
                           : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                     }`}
                   >
-                    <Bold size={17} aria-hidden="true" />
+                    <Bold size={15} aria-hidden="true" />
                     <span>Bold</span>
                   </button>
                   <button
@@ -588,8 +654,9 @@ export default function ChatInput({
                     aria-label="Italic"
                     aria-checked={textItalic}
                     title="Italic"
-                    onClick={() => setTextItalic((italic) => !italic)}
-                    className={`flex h-10 items-center justify-center gap-2 rounded-xl text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyInlineFormat("italic")}
+                    className={`flex h-8 items-center justify-center gap-2 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       textItalic
                         ? "bg-[#7C3AED] text-white"
                         : isDark
@@ -597,14 +664,14 @@ export default function ChatInput({
                           : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                     }`}
                   >
-                    <Italic size={17} aria-hidden="true" />
+                    <Italic size={15} aria-hidden="true" />
                     <span>Italic</span>
                   </button>
                 </div>
               </div>
 
-              <div className="px-3 pb-2 pt-2">
-                <p className={`text-[11px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+              <div className="px-2.5 pb-1.5 pt-1.5">
+                <p className={`text-[10px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   Up to {maxAttachments} attachments
                 </p>
               </div>
@@ -643,7 +710,7 @@ export default function ChatInput({
                       }`}
                     >
                       {file.type.startsWith("image/") ? (
-                        <div className="size-10 shrink-0 overflow-hidden rounded-xl bg-black/5">
+                        <div className="size-8 shrink-0 overflow-hidden rounded-lg bg-black/5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={
@@ -656,12 +723,12 @@ export default function ChatInput({
                           />
                         </div>
                       ) : (
-                        <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                        <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
                           isDark
                             ? "bg-white/[0.09] text-[#C4B5FD]"
                             : "bg-[#F1EDFA] text-[#7C3AED]"
                         }`}>
-                          <Icon size={18} />
+                          <Icon size={16} />
                         </div>
                       )}
 
@@ -704,6 +771,7 @@ export default function ChatInput({
 
               <button
                 type="button"
+                onMouseDown={(event) => event.preventDefault()}
                 disabled={
                   busy ||
                   attachments.length >= maxAttachments
@@ -730,33 +798,42 @@ export default function ChatInput({
                 />
               </button>
 
-              {/* AUTO-EXPANDING TEXTAREA */}
-
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                value={content}
-                disabled={busy}
-                onChange={(event) => handleContentChange(event.target.value)}
-                placeholder={placeholder}
-                aria-label="Write a message"
-                className={`max-h-[200px] min-h-[40px] min-w-0 flex-1
-                  resize-none overflow-y-hidden border-0 bg-transparent
-                  px-1 py-[9px] text-[15px] leading-[22px]
-                  outline-none ring-0 focus:border-0 focus:outline-none
-                  focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isDark
-                    ? "text-[#F5F3FF] placeholder:text-[#AAA3BB]"
-                    : "text-[#191329] placeholder:text-[#706B80]"
-                }`}
-                style={{
-                  textAlign: textAlignment,
-                  fontWeight: textBold ? 700 : 400,
-                  fontStyle: textItalic ? "italic" : "normal",
-                  scrollbarWidth: "none",
-                  msOverflowStyle: "none",
-                }}
-              />
+              <div className="relative min-w-0 flex-1">
+                {!content && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-1 top-[9px] truncate text-[15px] leading-[22px] ${
+                      isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                    }`}
+                  >
+                    {placeholder}
+                  </span>
+                )}
+                <div
+                  ref={editorRef}
+                  contentEditable={!busy}
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-label="Write a message"
+                  aria-multiline="true"
+                  aria-disabled={busy}
+                  onInput={() => handleContentChange()}
+                  onKeyUp={readEditorContent}
+                  onMouseUp={readEditorContent}
+                  onTouchEnd={readEditorContent}
+                  className={`max-h-[200px] min-h-[40px] min-w-0 overflow-y-auto
+                    border-0 bg-transparent px-1 py-[9px] text-[15px]
+                    leading-[22px] outline-none focus:outline-none
+                    focus:ring-0 ${
+                    busy ? "cursor-not-allowed opacity-60" : ""
+                  } ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}
+                  style={{
+                    textAlign: textAlignment,
+                    scrollbarWidth: "none",
+                    msOverflowStyle: "none",
+                  }}
+                />
+              </div>
 
               {/* SEND BUTTON */}
 

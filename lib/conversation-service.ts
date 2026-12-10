@@ -18,6 +18,7 @@ import {
   decodeMessageContent,
   encodeMessageContent,
   type MessageTextFormatting,
+  type MessageTextRun,
 } from "@/lib/message-format";
 import { TABLES } from "@/tableNames";
 
@@ -77,7 +78,7 @@ function parseMessage(value: unknown): Message {
   const createdAt = value.created_at;
   const updatedAt = value.updated_at;
   let content: string | null;
-  let formatting: MessageTextFormatting = {
+  let formatting: MessageTextFormatting & { runs?: MessageTextRun[] } = {
     alignment: "left",
     bold: false,
     italic: false,
@@ -86,11 +87,7 @@ function parseMessage(value: unknown): Message {
   if (typeof contentValue === "string") {
     const decoded = decodeMessageContent(contentValue);
     content = decoded.content;
-    formatting = {
-      alignment: decoded.alignment,
-      bold: decoded.bold,
-      italic: decoded.italic,
-    };
+    formatting = decoded;
   } else if (contentValue === null) {
     content = null;
   } else {
@@ -120,6 +117,7 @@ function parseMessage(value: unknown): Message {
     text_alignment: formatting.alignment,
     text_bold: formatting.bold,
     text_italic: formatting.italic,
+    text_runs: formatting.runs,
     attachments: attachments.map(parseAttachment),
     user_delete: userDelete === true,
     link_delete: linkDelete === true,
@@ -461,7 +459,9 @@ export async function getRecentConversationSummaries(
       ? message.attachments
       : [];
     const content =
-      typeof message.content === "string" ? message.content.trim() : "";
+      typeof message.content === "string"
+        ? decodeMessageContent(message.content).content.trim()
+        : "";
     summaries[chatId] = {
       lastMessageAt: createdAt,
       preview:
@@ -1464,6 +1464,7 @@ export async function sendConversationMessage(
             alignment: payload.text_alignment ?? "left",
             bold: payload.text_bold ?? false,
             italic: payload.text_italic ?? false,
+            runs: payload.text_runs,
           }
         ),
         attachments: storedAttachments,
@@ -1593,6 +1594,7 @@ export async function sendGroupMessage(
           alignment: params.text_alignment ?? "left",
           bold: params.text_bold ?? false,
           italic: params.text_italic ?? false,
+          runs: params.text_runs,
         }
       ),
       p_member_ids: memberIds,

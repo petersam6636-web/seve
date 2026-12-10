@@ -39,6 +39,7 @@ import {
   deleteConversationMessage,
   forwardMessages,
 } from "@/lib/conversation-service";
+import { decodeMessageContent } from "@/lib/message-format";
 import {
   getAdminMessages,
   markAdminMessagesRead,
@@ -298,6 +299,7 @@ function toAnnouncementChatMessage(
     text_alignment: announcement.text_alignment,
     text_bold: announcement.text_bold,
     text_italic: announcement.text_italic,
+    text_runs: announcement.text_runs,
     attachments: announcement.attachments,
     user_delete: false,
     link_delete: false,
@@ -1031,7 +1033,7 @@ export default function HomePage({
               const content =
                 "content" in incomingMessage &&
                 typeof incomingMessage.content === "string"
-                  ? incomingMessage.content.trim()
+                  ? decodeMessageContent(incomingMessage.content).content.trim()
                   : "";
               const attachments =
                 "attachments" in incomingMessage &&
@@ -1716,6 +1718,7 @@ export default function HomePage({
           text_alignment: payload.text_alignment,
           text_bold: payload.text_bold,
           text_italic: payload.text_italic,
+          text_runs: payload.text_runs,
           name: currentUser.name,
         },
         payload.attachments

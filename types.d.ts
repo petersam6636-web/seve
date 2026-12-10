@@ -508,6 +508,7 @@ export interface AdminMessageRead {
   text_alignment?: "left" | "center" | "right" | "justify";
   text_bold?: boolean;
   text_italic?: boolean;
+  text_runs?: { text: string; bold: boolean; italic: boolean }[];
   attachments: MessageAttachment[];
   user_id: string;
   is_read: boolean;
@@ -523,6 +524,7 @@ export interface Message {
   text_alignment?: "left" | "center" | "right" | "justify";
   text_bold?: boolean;
   text_italic?: boolean;
+  text_runs?: { text: string; bold: boolean; italic: boolean }[];
   attachments: MessageAttachment[];
   user_delete: boolean;
   link_delete: boolean;
@@ -539,6 +541,7 @@ export interface SendGroupMessageParams {
   text_alignment?: "left" | "center" | "right" | "justify";
   text_bold?: boolean;
   text_italic?: boolean;
+  text_runs?: { text: string; bold: boolean; italic: boolean }[];
   name?: string | null;
   attachments?: Json;
   user_delete?: boolean;
