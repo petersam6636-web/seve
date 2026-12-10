@@ -39,6 +39,7 @@ export interface ChatInputProps {
   maxAttachments?: number;
   onSendError?: (error: unknown) => void;
   onTypingChange?: (isTyping: boolean) => void;
+  contentMaxWidthClassName?: string;
 }
 
 type AttachmentKind = "image" | "pdf" | "file" | "audio";
@@ -124,6 +125,7 @@ export default function ChatInput({
   maxAttachments = 10,
   onSendError,
   onTypingChange,
+  contentMaxWidthClassName = "max-w-3xl",
 }: ChatInputProps) {
   const isDark = theme === "dark";
   const [content, setContent] = useState("");
@@ -416,7 +418,7 @@ export default function ChatInput({
 
   return (
     <div className="w-full px-3 pb-3 sm:px-4 sm:pb-4">
-      <div className="mx-auto w-full max-w-3xl">
+      <div className={`mx-auto w-full ${contentMaxWidthClassName}`}>
 
         <div
           ref={composerRef}

@@ -163,7 +163,7 @@ export default function AdminDashboard({
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };
-  }, [refreshDashboard]);
+  }, [authenticatedUserId, refreshDashboard]);
 
   const handlePublish = async (payload: ChatInputPayload) => {
     setAnnouncementError(null);
@@ -368,7 +368,7 @@ export default function AdminDashboard({
       <div
         className={
           activeTab === "update"
-            ? "mx-auto w-full max-w-6xl"
+            ? "w-full"
             : "mx-auto w-full max-w-6xl space-y-8 px-4 py-6 pb-24 sm:px-6 sm:py-9 lg:px-8"
         }
       >
@@ -492,26 +492,28 @@ export default function AdminDashboard({
 
         {activeTab === "update" && (
           <section className={`flex h-[100dvh] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#151225]" : "bg-white"}`}>
-            <header className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
-              <button
-                type="button"
-                onClick={handleBackFromUpdate}
-                aria-label="Back to previous admin page"
-                className={`grid size-10 shrink-0 place-items-center rounded-full transition ${isDark ? "text-[#F5F3FF] hover:bg-white/[0.07]" : "text-[#191329] hover:bg-[#F1EDFA]"}`}
-              >
-                <ArrowLeft size={21} />
-              </button>
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                <UsersRound size={20} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">All members</p>
-                <p className={`mt-0.5 text-xs ${mutedText}`}>Community announcement chat</p>
+            <header className={`h-[76px] shrink-0 border-b ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <div className="mx-auto flex h-full w-full max-w-6xl items-center gap-3 px-5 md:px-8">
+                <button
+                  type="button"
+                  onClick={handleBackFromUpdate}
+                  aria-label="Back to previous admin page"
+                  className={`grid size-10 shrink-0 place-items-center rounded-full transition ${isDark ? "text-[#F5F3FF] hover:bg-white/[0.07]" : "text-[#191329] hover:bg-[#F1EDFA]"}`}
+                >
+                  <ArrowLeft size={21} />
+                </button>
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                  <UsersRound size={20} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">All members</p>
+                  <p className={`mt-0.5 text-xs ${mutedText}`}>Community announcement chat</p>
+                </div>
+                <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
+                  <span className="size-2 rounded-full bg-emerald-500" />
+                  {snapshot?.registeredUsers ?? 0} recipients
+                </span>
               </div>
-              <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
-                <span className="size-2 rounded-full bg-emerald-500" />
-                {snapshot?.registeredUsers ?? 0} recipients
-              </span>
             </header>
 
             <div className={`chat-messages-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 ${isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"}`}>
@@ -569,10 +571,11 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <div className={`shrink-0 px-3 py-3 sm:px-4 ${isDark ? "bg-[#151225]" : "bg-white"}`}>
+            <div className={`shrink-0 w-full ${isDark ? "bg-[#151225]" : "bg-white"}`}>
               <ChatInput
                 theme={theme}
                 placeholder="Write a message"
+                contentMaxWidthClassName="max-w-6xl"
                 isSending={isPublishing}
                 onSend={handlePublish}
                 onSendError={(error) => setAnnouncementError(errorText(error))}
