@@ -1597,7 +1597,7 @@ export default function RightPanel({
         {/* SETTINGS CONTENT */}
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5 pb-28 md:p-8 md:pb-8">
-          <div className="mx-auto w-full max-w-5xl space-y-7">
+          <div className="mx-auto w-full max-w-4xl space-y-7">
             {membersError && (
               <p
                 role="alert"
