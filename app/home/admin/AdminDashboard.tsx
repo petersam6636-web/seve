@@ -10,6 +10,7 @@ import {
 } from "chart.js";
 import { Doughnut } from "react-chartjs-2";
 import {
+  ArrowLeft,
   Activity,
   BellRing,
   CheckCheck,
@@ -107,6 +108,7 @@ export default function AdminDashboard({
 }: AdminDashboardProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<BottomNavigationTab>("home");
+  const [returnTab, setReturnTab] = useState<"home" | "settings">("home");
   const [theme, setTheme] = useState<ChatTheme>("light");
   const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -185,6 +187,17 @@ export default function AdminDashboard({
       setSignOutError(errorText(error));
       setIsSigningOut(false);
     }
+  };
+
+  const handleOpenUpdate = () => {
+    if (activeTab !== "update") {
+      setReturnTab(activeTab === "settings" ? "settings" : "home");
+    }
+    setActiveTab("update");
+  };
+
+  const handleBackFromUpdate = () => {
+    setActiveTab(returnTab);
   };
 
   const isDark = theme === "dark";
@@ -267,61 +280,65 @@ export default function AdminDashboard({
         isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
       }`}
     >
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-xl ${
-          isDark
-            ? "border-[#302844] bg-[#090714]/90"
-            : "border-[#E8E2F0] bg-white/90"
-        }`}
-      >
-        <div className="flex min-h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link
-            href="/home/admin"
-            className="flex items-center gap-3 text-inherit no-underline"
-          >
-            <span className="grid size-10 place-items-center rounded-2xl bg-[#7C3AED] text-white shadow-lg shadow-violet-500/20">
-              <BellRing size={20} />
-            </span>
-            <span>
-              <span className="block text-sm font-bold tracking-tight">
-                ServeNext Admin
+      {activeTab !== "update" && (
+        <header
+          className={`sticky top-0 z-30 border-b backdrop-blur-xl ${
+            isDark
+              ? "border-[#302844] bg-[#090714]/90"
+              : "border-[#E8E2F0] bg-white/90"
+          }`}
+        >
+          <div className="flex min-h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <Link
+              href="/home/admin"
+              className="flex items-center gap-3 text-inherit no-underline"
+            >
+              <span className="grid size-10 place-items-center rounded-2xl bg-[#7C3AED] text-white shadow-lg shadow-violet-500/20">
+                <BellRing size={20} />
               </span>
-              <span className={`block text-xs ${mutedText}`}>
-                Platform overview
+              <span>
+                <span className="block text-sm font-bold tracking-tight">
+                  ServeNext Admin
+                </span>
+                <span className={`block text-xs ${mutedText}`}>
+                  Platform overview
+                </span>
               </span>
-            </span>
-          </Link>
-          <nav aria-label="Admin dashboard sections" className="hidden items-center gap-1 md:flex">
-            {([
-              ["home", "Overview"],
-              ["update", "Announcements"],
-              ["settings", "Settings"],
-            ] as const).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                aria-current={activeTab === tab ? "page" : undefined}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                  activeTab === tab
-                    ? "bg-[#F1EDFA] text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]"
-                    : `${mutedText} hover:bg-black/5 dark:hover:bg-white/5`
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="hidden items-center gap-3 sm:flex">
-            <span className={`max-w-44 truncate text-right text-xs ${mutedText}`}>
-              {adminEmail}
-            </span>
-            <span className="grid size-9 place-items-center rounded-full bg-[#F1EDFA] text-sm font-bold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
-              {adminName.slice(0, 1).toUpperCase()}
-            </span>
+            </Link>
+            <nav aria-label="Admin dashboard sections" className="hidden items-center gap-1 md:flex">
+              {([
+                ["home", "Overview"],
+                ["update", "Announcements"],
+                ["settings", "Settings"],
+              ] as const).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() =>
+                    tab === "update" ? handleOpenUpdate() : setActiveTab(tab)
+                  }
+                  aria-current={activeTab === tab ? "page" : undefined}
+                  className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                    activeTab === tab
+                      ? "bg-[#F1EDFA] text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]"
+                      : `${mutedText} hover:bg-black/5 dark:hover:bg-white/5`
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="hidden items-center gap-3 sm:flex">
+              <span className={`max-w-44 truncate text-right text-xs ${mutedText}`}>
+                {adminEmail}
+              </span>
+              <span className="grid size-9 place-items-center rounded-full bg-[#F1EDFA] text-sm font-bold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                {adminName.slice(0, 1).toUpperCase()}
+              </span>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <div
         className={
@@ -357,7 +374,7 @@ export default function AdminDashboard({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("update")}
+                  onClick={handleOpenUpdate}
                   className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#6D28D9] shadow-sm transition hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#7C3AED]"
                 >
                   <Megaphone size={17} />
@@ -454,7 +471,7 @@ export default function AdminDashboard({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("update")}
+                  onClick={handleOpenUpdate}
                   className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9]"
                 >
                   Open announcement studio
@@ -465,8 +482,16 @@ export default function AdminDashboard({
         )}
 
         {activeTab === "update" && (
-          <section className={`flex h-[calc(100dvh-4rem)] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#151225]" : "bg-white"}`}>
+          <section className={`flex h-[100dvh] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#151225]" : "bg-white"}`}>
             <header className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
+              <button
+                type="button"
+                onClick={handleBackFromUpdate}
+                aria-label="Back to previous admin page"
+                className={`grid size-10 shrink-0 place-items-center rounded-full transition ${isDark ? "text-[#F5F3FF] hover:bg-white/[0.07]" : "text-[#191329] hover:bg-[#F1EDFA]"}`}
+              >
+                <ArrowLeft size={21} />
+              </button>
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
                 <UsersRound size={20} />
               </span>
@@ -611,7 +636,7 @@ export default function AdminDashboard({
         <BottomNavigation
           activeTab={activeTab}
           onHomeClick={() => setActiveTab("home")}
-          onUpdateClick={() => setActiveTab("update")}
+          onUpdateClick={handleOpenUpdate}
           onSettingsClick={() => setActiveTab("settings")}
         />
       )}
