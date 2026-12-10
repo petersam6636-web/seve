@@ -86,6 +86,7 @@ interface AdminDashboardProps {
   authenticatedUserId: string;
   adminName: string;
   adminEmail: string | null;
+  initialSnapshot: AdminDashboardSnapshot;
 }
 
 function formatAnnouncementDate(value: string): string {
@@ -105,16 +106,15 @@ export default function AdminDashboard({
   authenticatedUserId,
   adminName,
   adminEmail,
+  initialSnapshot,
 }: AdminDashboardProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<BottomNavigationTab>("home");
   const [returnTab, setReturnTab] = useState<"home" | "settings">("home");
   const [theme, setTheme] = useState<ChatTheme>("light");
-  const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot>(initialSnapshot);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [announcementError, setAnnouncementError] = useState<string | null>(null);
-  const [announcementNotice, setAnnouncementNotice] = useState<string | null>(null);
   const [optimisticAnnouncements, setOptimisticAnnouncements] = useState<
     OptimisticAnnouncement[]
   >([]);
@@ -123,16 +123,13 @@ export default function AdminDashboard({
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const refreshDashboard = useCallback(async () => {
-    setIsLoading(true);
-    setDashboardError(null);
     try {
       const nextSnapshot = await getAdminDashboardSnapshot(authenticatedUserId);
       setSnapshot(nextSnapshot);
+      setDashboardError(null);
     } catch (error) {
       console.error("Could not load the admin dashboard:", error);
       setDashboardError(errorText(error));
-    } finally {
-      setIsLoading(false);
     }
   }, [authenticatedUserId]);
 
@@ -143,12 +140,33 @@ export default function AdminDashboard({
   }, []);
 
   useEffect(() => {
-    void refreshDashboard();
+    let refreshTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void refreshDashboard();
+      }, 180);
+    };
+
+    const channel = supabase
+      .channel(`admin-dashboard:${authenticatedUserId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_presence" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_groups" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_groups" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "admin_message" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "admin_message_users" }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
   }, [refreshDashboard]);
 
   const handlePublish = async (payload: ChatInputPayload) => {
     setAnnouncementError(null);
-    setAnnouncementNotice(null);
     setIsPublishing(true);
     const optimisticAnnouncement: OptimisticAnnouncement = {
       id: `pending-${Date.now()}`,
@@ -158,8 +176,15 @@ export default function AdminDashboard({
     setOptimisticAnnouncements((current) => [...current, optimisticAnnouncement]);
     try {
       await publishAdminAnnouncement(authenticatedUserId, payload);
-      setAnnouncementNotice("Your announcement was sent to all registered users.");
-      await refreshDashboard();
+      setSnapshot((current) => ({
+        ...current,
+        announcements: current.announcements + 1,
+        unreadReceipts: current.unreadReceipts + current.registeredUsers,
+        recentAnnouncements: [
+          optimisticAnnouncement,
+          ...current.recentAnnouncements,
+        ].slice(0, 5),
+      }));
       setOptimisticAnnouncements((current) =>
         current.filter(({ id }) => id !== optimisticAnnouncement.id)
       );
@@ -407,26 +432,10 @@ export default function AdminDashboard({
                     At a glance
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void refreshDashboard()}
-                  disabled={isLoading}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold ${mutedText} hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5`}
-                >
-                  {isLoading ? "Refreshing…" : "Refresh"}
-                </button>
               </div>
 
               <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {isLoading
-                  ? Array.from({ length: 6 }, (_, index) => (
-                      <div
-                        key={index}
-                        aria-hidden="true"
-                        className={`min-h-44 animate-pulse rounded-2xl border ${panelClass}`}
-                      />
-                    ))
-                  : stats.map(({ label, value, percentage, detail, Icon, color }) => (
+                {stats.map(({ label, value, percentage, detail, Icon, color }) => (
                       <article
                         key={label}
                       className={`min-h-44 rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${panelClass}`}
@@ -515,11 +524,6 @@ export default function AdminDashboard({
               {announcementError && (
                 <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/30 dark:text-red-200">
                   {announcementError}
-                </p>
-              )}
-              {announcementNotice && (
-                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-200">
-                  {announcementNotice}
                 </p>
               )}
               {[

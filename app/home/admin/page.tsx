@@ -4,12 +4,75 @@ import { getAdminDestination } from "@/lib/role-routing";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import AdminDashboard from "./AdminDashboard";
 import Loading from "../Loading";
+import type { AdminDashboardSnapshot } from "@/lib/admin-message-service";
 
 interface AdminHomeProps {
   searchParams: Promise<{
     id?: string | string[];
     created_at?: string | string[];
   }>;
+}
+
+async function loadAdminSnapshot(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
+): Promise<AdminDashboardSnapshot> {
+  const [
+    profilesResult,
+    presenceResult,
+    groupsResult,
+    membershipsResult,
+    announcementsResult,
+    receiptsResult,
+  ] = await Promise.all([
+    supabase.from("profiles").select("user_id", { count: "exact", head: true }),
+    supabase.from("user_presence").select("user_id,last_seen"),
+    supabase.from("conversation_groups").select("id", { count: "exact", head: true }),
+    supabase.from("user_groups").select("group_id", { count: "exact", head: true }),
+    supabase
+      .from("admin_message")
+      .select("id,content,created_at", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(5),
+    supabase.from("admin_message_users").select("id,is_read"),
+  ]);
+
+  const failedResult = [
+    profilesResult,
+    presenceResult,
+    groupsResult,
+    membershipsResult,
+    announcementsResult,
+    receiptsResult,
+  ].find((result) => result.error);
+  if (failedResult?.error) {
+    throw new Error(`Could not load dashboard data: ${failedResult.error.message}`);
+  }
+
+  const registeredUsers = profilesResult.count ?? 0;
+  const now = Date.now();
+  const onlineUserIds = new Set(
+    (presenceResult.data ?? [])
+      .filter(({ last_seen }) => {
+        const lastSeenTime = Date.parse(last_seen);
+        const age = now - lastSeenTime;
+        return Number.isFinite(lastSeenTime) && age >= 0 && age <= 90_000;
+      })
+      .map(({ user_id }) => user_id)
+  );
+  const onlineUsers = Math.min(registeredUsers, onlineUserIds.size);
+  const readReceipts = (receiptsResult.data ?? []).filter(({ is_read }) => is_read).length;
+
+  return {
+    registeredUsers,
+    onlineUsers,
+    offlineUsers: Math.max(0, registeredUsers - onlineUsers),
+    groups: groupsResult.count ?? 0,
+    groupMemberships: membershipsResult.count ?? 0,
+    announcements: announcementsResult.count ?? 0,
+    readReceipts,
+    unreadReceipts: (receiptsResult.data ?? []).length - readReceipts,
+    recentAnnouncements: announcementsResult.data ?? [],
+  };
 }
 
 export default function AdminHome({ searchParams }: AdminHomeProps) {
@@ -58,6 +121,8 @@ async function AuthenticatedAdminHome({
     redirect(adminDestination);
   }
 
+  const initialSnapshot = await loadAdminSnapshot(supabase);
+
   const metadataName = user.user_metadata?.full_name;
   return (
     <AdminDashboard
@@ -68,6 +133,7 @@ async function AuthenticatedAdminHome({
           : user.email ?? "Admin"
       }
       adminEmail={user.email ?? null}
+      initialSnapshot={initialSnapshot}
     />
   );
 }
