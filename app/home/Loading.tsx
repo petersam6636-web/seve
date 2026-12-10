@@ -13,10 +13,10 @@ export default function Loading({
       role="status"
       aria-live="polite"
     >
-      <span aria-hidden="true" className="flex h-9 items-center gap-1.5">
-        <span className="loading-bar h-7 w-2 rounded-full" />
-        <span className="loading-bar h-7 w-2 rounded-full [animation-delay:150ms]" />
-        <span className="loading-bar h-7 w-2 rounded-full [animation-delay:300ms]" />
+      <span aria-hidden="true" className="flex h-9 items-end gap-1.5">
+        <span className="loading-bar loading-bar-one h-7 w-2 rounded-full" />
+        <span className="loading-bar loading-bar-two h-4 w-2 rounded-full" />
+        <span className="loading-bar loading-bar-three h-9 w-2 rounded-full" />
       </span>
       <span>{label}</span>
     </div>

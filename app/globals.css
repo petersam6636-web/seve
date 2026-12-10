@@ -29,39 +29,81 @@
   animation: chat-pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-@keyframes loading-bar-rise {
-  0%,
-  100% {
-    background-color: #a78bfa;
-    transform: scaleY(0.45);
-  }
-
-  50% {
-    background-color: #6d28d9;
-    transform: scaleY(1);
-  }
-}
-
 .loading-bar {
-  animation: loading-bar-rise 900ms ease-in-out infinite;
-  transform-origin: center;
+  --loading-color-low: #a78bfa;
+  --loading-color-high: #6d28d9;
+  transform-origin: bottom;
 }
 
 [data-theme="dark"] .loading-bar {
-  animation-name: loading-bar-rise-dark;
+  --loading-color-low: #8b5cf6;
+  --loading-color-high: #c4b5fd;
 }
 
-@keyframes loading-bar-rise-dark {
+@keyframes loading-bar-one {
   0%,
   100% {
-    background-color: #8b5cf6;
-    transform: scaleY(0.45);
+    background-color: var(--loading-color-low);
+    transform: scaleY(0.4);
   }
 
-  50% {
-    background-color: #c4b5fd;
+  38% {
+    background-color: var(--loading-color-high);
     transform: scaleY(1);
   }
+
+  72% {
+    background-color: var(--loading-color-low);
+    transform: scaleY(0.62);
+  }
+}
+
+@keyframes loading-bar-two {
+  0%,
+  100% {
+    background-color: var(--loading-color-high);
+    transform: scaleY(1);
+  }
+
+  42% {
+    background-color: var(--loading-color-low);
+    transform: scaleY(0.38);
+  }
+
+  70% {
+    background-color: var(--loading-color-high);
+    transform: scaleY(0.78);
+  }
+}
+
+@keyframes loading-bar-three {
+  0%,
+  100% {
+    background-color: var(--loading-color-low);
+    transform: scaleY(0.72);
+  }
+
+  46% {
+    background-color: var(--loading-color-high);
+    transform: scaleY(0.34);
+  }
+
+  76% {
+    background-color: var(--loading-color-low);
+    transform: scaleY(1);
+  }
+}
+
+.loading-bar-one {
+  animation: loading-bar-one 860ms ease-in-out infinite;
+}
+
+.loading-bar-two {
+  animation: loading-bar-two 1120ms ease-in-out infinite 170ms;
+}
+
+.loading-bar-three {
+  animation: loading-bar-three 970ms ease-in-out infinite 320ms;
 }
 
 .bottom-nav-indicator {
