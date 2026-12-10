@@ -257,6 +257,7 @@ export default function AdminDashboard({
     const ids = [...selectedAnnouncementIds];
     setAnnouncementError(null);
     setIsDeletingAnnouncements(true);
+    setIsDeleteConfirmationOpen(false);
     startTransition(async () => {
       removeOptimisticAnnouncements(ids);
       try {
@@ -273,7 +274,6 @@ export default function AdminDashboard({
         }));
         setSelectedAnnouncementIds([]);
         setIsSelectingAnnouncements(false);
-        setIsDeleteConfirmationOpen(false);
         if (result.attachmentCleanupError) {
           setAnnouncementError(
             `Announcements were deleted, but some attachments could not be removed: ${result.attachmentCleanupError}`
@@ -282,7 +282,6 @@ export default function AdminDashboard({
       } catch (error) {
         console.error("Could not delete selected announcements:", error);
         setAnnouncementError(errorText(error));
-        setIsDeleteConfirmationOpen(false);
       } finally {
         setIsDeletingAnnouncements(false);
       }
@@ -626,65 +625,73 @@ export default function AdminDashboard({
           <section className={`flex h-[100dvh] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"}`}>
             <header className={`h-[76px] shrink-0 border-b ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
               <div className="mx-auto flex h-full w-full max-w-6xl items-center gap-3 px-5 md:px-8">
-                <button
-                  type="button"
-                  onClick={handleBackFromUpdate}
-                  aria-label="Back to previous admin page"
-                  className={`grid size-10 shrink-0 place-items-center rounded-full transition ${isDark ? "text-[#F5F3FF] hover:bg-white/[0.07]" : "text-[#191329] hover:bg-[#F1EDFA]"}`}
-                >
-                  <ArrowLeft size={21} />
-                </button>
-                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                  <UsersRound size={20} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">All members</p>
-                  <p className={`mt-0.5 text-xs ${mutedText}`}>Community announcement chat</p>
-                </div>
-                <div className="ml-auto flex shrink-0 items-center gap-2">
-                  {isSelectingAnnouncements ? (
-                    <>
-                      <span className={`text-xs ${mutedText}`}>
-                        {selectedAnnouncementIds.length} selected
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSelectingAnnouncements(false);
-                          setSelectedAnnouncementIds([]);
-                        }}
-                        disabled={isDeletingAnnouncements}
-                        aria-label="Cancel announcement selection"
-                        className={`grid size-10 place-items-center rounded-xl transition disabled:opacity-50 ${
-                          isDark
-                            ? "text-[#AAA3BB] hover:bg-white/[0.07]"
-                            : "text-[#706B80] hover:bg-[#F1EDFA]"
-                        }`}
-                      >
-                        <X size={18} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsDeleteConfirmationOpen(true)}
-                        disabled={
-                          selectedAnnouncementIds.length === 0 ||
-                          isDeletingAnnouncements
-                        }
-                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-sm"
-                      >
-                        <Trash2 size={16} />
+                {isSelectingAnnouncements ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSelectingAnnouncements(false);
+                        setSelectedAnnouncementIds([]);
+                      }}
+                      disabled={isDeletingAnnouncements}
+                      aria-label="Cancel announcement selection"
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${
+                        isDark
+                          ? "text-[#F5F3FF] hover:bg-white/[0.07]"
+                          : "text-[#191329] hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <X size={21} />
+                    </button>
+                    <h2
+                      aria-live="polite"
+                      className="min-w-0 flex-1 truncate text-base font-bold"
+                    >
+                      {selectedAnnouncementIds.length} selected
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setIsDeleteConfirmationOpen(true)}
+                      disabled={
+                        selectedAnnouncementIds.length === 0 ||
+                        isDeletingAnnouncements
+                      }
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-red-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2
+                        size={18}
+                        className={isDeletingAnnouncements ? "animate-pulse" : ""}
+                      />
+                      <span>
                         {isDeletingAnnouncements
                           ? "Deleting..."
                           : `Delete (${selectedAnnouncementIds.length})`}
-                      </button>
-                    </>
-                  ) : (
-                    <span className="hidden items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBackFromUpdate}
+                      aria-label="Back to previous admin page"
+                      className={`grid size-10 shrink-0 place-items-center rounded-full transition ${isDark ? "text-[#F5F3FF] hover:bg-white/[0.07]" : "text-[#191329] hover:bg-[#F1EDFA]"}`}
+                    >
+                      <ArrowLeft size={21} />
+                    </button>
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                      <UsersRound size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold">All members</p>
+                      <p className={`mt-0.5 text-xs ${mutedText}`}>Community announcement chat</p>
+                    </div>
+                    <span className="ml-auto hidden shrink-0 items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-300 sm:flex">
                       <span className="size-2 rounded-full bg-emerald-500" />
                       {snapshot?.registeredUsers ?? 0} recipients
                     </span>
-                  )}
-                </div>
+                  </>
+                )}
               </div>
             </header>
 

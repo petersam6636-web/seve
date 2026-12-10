@@ -6,6 +6,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "ServeNext",
   description: "Smart waiting. Better serving.",
+  icons: {
+    icon: "/servenext-logo.png",
+    shortcut: "/servenext-logo.png",
+    apple: "/servenext-logo.png",
+  },
 };
 
 export const viewport: Viewport = {
