@@ -523,8 +523,8 @@ export default function ChatInput({
               role="menu"
               aria-label="Choose an attachment"
               className={`absolute bottom-[calc(100%+12px)] left-0 z-50
-                w-[250px] max-w-[calc(100vw-32px)]
-                overflow-hidden rounded-2xl p-1.5
+                w-[250px] max-w-[calc(100vw-24px)] max-h-[68vh]
+                overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl p-1
                 shadow-[0_12px_45px_rgba(0,0,0,0.16)]
                 ring-1 chat-pop-in ${
                 isDark
@@ -532,13 +532,13 @@ export default function ChatInput({
                   : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
               }`}
             >
-              <div className="px-2.5 pb-1.5 pt-1.5">
+              <div className="px-2 pb-1 pt-1">
                 <p className={`text-[10px] font-semibold ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   ATTACH FILES
                 </p>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {ATTACHMENT_OPTIONS.map((option) => {
                   const Icon = option.icon;
 
@@ -554,8 +554,8 @@ export default function ChatInput({
                       onClick={() =>
                         openFilePicker(option.type)
                       }
-                      className={`flex w-full items-center gap-3
-                        rounded-lg px-2.5 py-2 text-left
+                      className={`flex w-full items-center gap-2
+                        rounded-lg px-2 py-1.5 text-left
                         transition-colors disabled:cursor-not-allowed
                         disabled:opacity-40 ${
                         isDark
@@ -564,7 +564,7 @@ export default function ChatInput({
                       }`}
                     >
                       <div
-                      className={`flex size-8 shrink-0 items-center
+                      className={`flex size-7 shrink-0 items-center
                         justify-center rounded-lg ${
                           isDark
                             ? "bg-white/[0.08] text-[#C4B5FD]"
@@ -575,11 +575,11 @@ export default function ChatInput({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className={`text-[13px] font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
+                        <p className={`text-xs font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
                           {option.label}
                         </p>
 
-                        <p className={`mt-0.5 text-[11px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                        <p className={`text-[10px] leading-4 ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                           {option.description}
                         </p>
                       </div>
@@ -590,7 +590,7 @@ export default function ChatInput({
 
               <div
                 role="none"
-                className={`mt-1.5 border-t pt-2 ${
+                className={`mt-1 border-t pt-1.5 ${
                   isDark ? "border-[#302844]" : "border-[#E8E2F0]"
                 }`}
               >
@@ -599,7 +599,7 @@ export default function ChatInput({
                 }`}>
                   FORMAT TEXT
                 </p>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-4 gap-0.5">
                   {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
@@ -614,7 +614,7 @@ export default function ChatInput({
                         setTextAlignment(value);
                         setMenuOpen(false);
                       }}
-                      className={`flex h-8 items-center justify-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`flex h-7 items-center justify-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                         textAlignment === value
                           ? "bg-[#7C3AED] text-white"
                           : isDark
@@ -622,7 +622,7 @@ export default function ChatInput({
                             : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                       }`}
                     >
-                      <Icon size={18} aria-hidden="true" />
+                      <Icon size={16} aria-hidden="true" />
                     </button>
                   ))}
                 </div>
@@ -636,7 +636,7 @@ export default function ChatInput({
                     title="Bold"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => applyInlineFormat("bold")}
-                    className={`flex h-8 items-center justify-center gap-2 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`flex h-7 items-center justify-center gap-1.5 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       textBold
                         ? "bg-[#7C3AED] text-white"
                         : isDark
@@ -644,7 +644,7 @@ export default function ChatInput({
                           : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                     }`}
                   >
-                    <Bold size={15} aria-hidden="true" />
+                    <Bold size={14} aria-hidden="true" />
                     <span>Bold</span>
                   </button>
                   <button
@@ -656,7 +656,7 @@ export default function ChatInput({
                     title="Italic"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => applyInlineFormat("italic")}
-                    className={`flex h-8 items-center justify-center gap-2 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`flex h-7 items-center justify-center gap-1.5 rounded-lg text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       textItalic
                         ? "bg-[#7C3AED] text-white"
                         : isDark
@@ -664,14 +664,14 @@ export default function ChatInput({
                           : "text-[#7C3AED] hover:bg-[#F1EDFA]"
                     }`}
                   >
-                    <Italic size={15} aria-hidden="true" />
+                    <Italic size={14} aria-hidden="true" />
                     <span>Italic</span>
                   </button>
                 </div>
               </div>
 
-              <div className="px-2.5 pb-1.5 pt-1.5">
-                <p className={`text-[10px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+              <div className="px-2 pb-1 pt-1">
+                <p className={`text-[9px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   Up to {maxAttachments} attachments
                 </p>
               </div>
@@ -695,22 +695,22 @@ export default function ChatInput({
             {/* ATTACHMENT PREVIEWS */}
 
             {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-2 px-4 pt-4">
+              <div className="flex flex-wrap gap-1.5 px-2.5 pt-2.5 sm:gap-2 sm:px-4 sm:pt-4">
                 {attachments.map((file, index) => {
                   const Icon = getFileIcon(file);
 
                   return (
                     <div
                       key={`${file.name}-${file.lastModified}-${file.size}`}
-                      className={`group flex max-w-[220px] items-center
-                        gap-2 rounded-2xl px-3 py-2 ${
+                      className={`group flex max-w-[min(220px,100%)] items-center
+                        gap-1.5 rounded-xl px-2.5 py-1.5 sm:gap-2 sm:px-3 sm:py-2 ${
                         isDark
                           ? "bg-white/[0.07]"
                           : "bg-white/80"
                       }`}
                     >
                       {file.type.startsWith("image/") ? (
-                        <div className="size-8 shrink-0 overflow-hidden rounded-lg bg-black/5">
+                        <div className="size-7 shrink-0 overflow-hidden rounded-lg bg-black/5 sm:size-8">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={
@@ -723,7 +723,7 @@ export default function ChatInput({
                           />
                         </div>
                       ) : (
-                        <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                        <div className={`flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8 ${
                           isDark
                             ? "bg-white/[0.09] text-[#C4B5FD]"
                             : "bg-[#F1EDFA] text-[#7C3AED]"
@@ -748,7 +748,7 @@ export default function ChatInput({
                         onClick={() =>
                           removeAttachment(index)
                         }
-                        className={`flex size-6 shrink-0 items-center
+                        className={`flex size-5 shrink-0 items-center sm:size-6
                           justify-center rounded-full transition-colors ${
                           isDark
                             ? "text-[#AAA3BB] hover:bg-white/10 hover:text-white"
@@ -765,7 +765,7 @@ export default function ChatInput({
 
             {/* INPUT ROW */}
 
-            <div className="flex items-end gap-2 px-3 py-3 sm:px-4">
+            <div className="flex items-end gap-1.5 px-2 py-2 sm:gap-2 sm:px-4 sm:py-3">
 
               {/* PLUS / ATTACHMENT BUTTON */}
 
@@ -780,7 +780,7 @@ export default function ChatInput({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
-                className={`flex size-10 shrink-0 items-center
+                className={`flex size-9 shrink-0 items-center sm:size-10
                   justify-center rounded-full transition-all duration-200
                   active:scale-95 disabled:cursor-not-allowed
                   disabled:opacity-40 ${
@@ -790,7 +790,7 @@ export default function ChatInput({
                 }`}
               >
                 <Plus
-                  size={23}
+                  size={21}
                   strokeWidth={1.9}
                   className={`transition-transform duration-200 ${
                     menuOpen ? "rotate-45" : ""
@@ -802,7 +802,7 @@ export default function ChatInput({
                 {!content && (
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute inset-x-1 top-[9px] truncate text-[15px] leading-[22px] ${
+                    className={`pointer-events-none absolute inset-x-1 top-2 truncate text-sm leading-5 sm:top-[9px] sm:text-[15px] sm:leading-[22px] ${
                       isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
                     }`}
                   >
@@ -821,9 +821,8 @@ export default function ChatInput({
                   onKeyUp={readEditorContent}
                   onMouseUp={readEditorContent}
                   onTouchEnd={readEditorContent}
-                  className={`max-h-[200px] min-h-[40px] min-w-0 overflow-y-auto
-                    border-0 bg-transparent px-1 py-[9px] text-[15px]
-                    leading-[22px] outline-none focus:outline-none
+                  className={`max-h-[200px] min-h-[36px] min-w-0 overflow-y-auto
+                    border-0 bg-transparent px-1 py-2 text-sm leading-5 outline-none focus:outline-none
                     focus:ring-0 ${
                     busy ? "cursor-not-allowed opacity-60" : ""
                   } ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}
@@ -843,7 +842,7 @@ export default function ChatInput({
                 disabled={!canSend || busy}
                 aria-label="Send message"
                 title="Send message"
-                className={`flex size-10 shrink-0 items-center
+                className={`flex size-9 shrink-0 items-center sm:size-10
                   justify-center rounded-full text-white
                   transition-all duration-200 hover:scale-105
                   active:scale-95 disabled:cursor-not-allowed
@@ -855,12 +854,12 @@ export default function ChatInput({
               >
                 {busy && (isSending || submitting) ? (
                   <LoaderCircle
-                    size={19}
+                    size={18}
                     className="animate-spin"
                   />
                 ) : (
                   <Send
-                    size={21}
+                    size={19}
                     strokeWidth={2.2}
                   />
                 )}
