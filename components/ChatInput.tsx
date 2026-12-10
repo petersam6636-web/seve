@@ -518,8 +518,7 @@ export default function ChatInput({
               </div>
 
               <div
-                role="group"
-                aria-label="Message text alignment"
+                role="none"
                 className={`mt-2 border-t pt-3 ${
                   isDark ? "border-[#302844]" : "border-[#E8E2F0]"
                 }`}
@@ -535,8 +534,9 @@ export default function ChatInput({
                       key={value}
                       type="button"
                       disabled={busy}
+                      role="menuitemradio"
                       aria-label={label}
-                      aria-pressed={textAlignment === value}
+                      aria-checked={textAlignment === value}
                       title={label}
                       onClick={() => setTextAlignment(value)}
                       className={`flex h-10 items-center justify-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
