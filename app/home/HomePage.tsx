@@ -546,6 +546,7 @@ export default function HomePage({
         id: ANNOUNCEMENT_CHAT_ID,
         title: "Announcements",
         subtitle: "Updates from ServeNext",
+        avatarUrl: "/servenext-logo.png",
         kind: "announcement",
         preview:
           latestAnnouncement?.content?.trim() ||
