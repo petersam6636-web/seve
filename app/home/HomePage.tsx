@@ -295,6 +295,9 @@ function toAnnouncementChatMessage(
     sender_id: process.env.NEXT_PUBLIC_ADMIN_ID ?? "servenext-admin",
     name: "ServeNext",
     content: announcement.content,
+    text_alignment: announcement.text_alignment,
+    text_bold: announcement.text_bold,
+    text_italic: announcement.text_italic,
     attachments: announcement.attachments,
     user_delete: false,
     link_delete: false,
@@ -1650,6 +1653,8 @@ export default function HomePage({
           member_ids: memberIds,
           content: payload.content || null,
           text_alignment: payload.text_alignment,
+          text_bold: payload.text_bold,
+          text_italic: payload.text_italic,
           name: currentUser.name,
         },
         payload.attachments

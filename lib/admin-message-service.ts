@@ -6,6 +6,11 @@ import type {
   Json,
   MessageAttachment,
 } from "@/types";
+import {
+  decodeMessageContent,
+  encodeMessageContent,
+  type MessageTextFormatting,
+} from "@/lib/message-format";
 
 const ATTACHMENTS_BUCKET = "attachments";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
@@ -19,11 +24,14 @@ export interface AdminDashboardSnapshot {
   announcements: number;
   readReceipts: number;
   unreadReceipts: number;
-  recentAnnouncements: {
-    id: string;
-    content: string | null;
-    created_at: string;
-  }[];
+  recentAnnouncements: AdminAnnouncement[];
+}
+
+export interface AdminAnnouncement extends MessageTextFormatting {
+  id: string;
+  content: string | null;
+  attachments: MessageAttachment[];
+  created_at: string;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -66,6 +74,46 @@ function parseAttachment(value: unknown): MessageAttachment {
     content_type: value.content_type,
     size: value.size,
     ...(typeof value.url === "string" ? { url: value.url } : {}),
+  };
+}
+
+function parseAttachments(value: unknown): MessageAttachment[] {
+  if (value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new Error("An announcement contains invalid attachment data.");
+  }
+  return value.map(parseAttachment);
+}
+
+function parseAdminAnnouncement(value: unknown): AdminAnnouncement {
+  if (!isRecord(value)) {
+    throw new Error("The database returned invalid announcement data.");
+  }
+  const { id, content, attachments, created_at: createdAt } = value;
+  if (typeof id !== "string" || typeof createdAt !== "string") {
+    throw new Error("The database returned invalid announcement data.");
+  }
+  if (content !== null && typeof content !== "string") {
+    throw new Error("The database returned invalid announcement data.");
+  }
+
+  const decoded =
+    typeof content === "string"
+      ? decodeMessageContent(content)
+      : {
+          content: null,
+          alignment: "left" as const,
+          bold: false,
+          italic: false,
+        };
+  return {
+    id,
+    content: decoded.content,
+    attachments: parseAttachments(attachments),
+    created_at: createdAt,
+    alignment: decoded.alignment,
+    bold: decoded.bold,
+    italic: decoded.italic,
   };
 }
 
@@ -136,20 +184,25 @@ function parseAdminMessageRead(value: unknown): AdminMessageRead {
     throw new Error("The database returned invalid announcement data.");
   }
 
-  let attachments: unknown[];
-  if (rawAttachments === null) {
-    attachments = [];
-  } else if (Array.isArray(rawAttachments)) {
-    attachments = rawAttachments;
-  } else {
-    throw new Error("An announcement contains invalid attachment data.");
-  }
+  const parsedAttachments = parseAttachments(rawAttachments);
+  const decoded =
+    typeof parsedContent === "string"
+      ? decodeMessageContent(parsedContent)
+      : {
+          content: null,
+          alignment: "left" as const,
+          bold: false,
+          italic: false,
+        };
 
   return {
     id,
     admin_message_id: adminMessageId,
-    content: parsedContent,
-    attachments: attachments.map(parseAttachment),
+    content: decoded.content,
+    text_alignment: decoded.alignment,
+    text_bold: decoded.bold,
+    text_italic: decoded.italic,
+    attachments: parsedAttachments,
     user_id: userId,
     is_read: isRead,
     created_at: createdAt,
@@ -247,7 +300,7 @@ export async function getAdminDashboardSnapshot(
     supabase.from("user_groups").select("group_id", { count: "exact", head: true }),
     supabase
       .from("admin_message")
-      .select("id,content,created_at", { count: "exact" })
+      .select("id,content,attachments,created_at", { count: "exact" })
       .order("created_at", { ascending: false })
       .limit(5),
     supabase.from("admin_message_users").select("id,is_read"),
@@ -282,6 +335,19 @@ export async function getAdminDashboardSnapshot(
   const readReceipts = (receiptsResult.data ?? []).filter(
     ({ is_read }) => is_read
   ).length;
+  const announcementRows = (announcementsResult.data ?? []).map(
+    parseAdminAnnouncement
+  );
+  const signedAttachments = await signAdminAttachments(
+    announcementRows.flatMap(({ attachments }) => attachments)
+  );
+  let attachmentIndex = 0;
+  const recentAnnouncements = announcementRows.map((announcement) => {
+    const nextIndex = attachmentIndex + announcement.attachments.length;
+    const attachments = signedAttachments.slice(attachmentIndex, nextIndex);
+    attachmentIndex = nextIndex;
+    return { ...announcement, attachments };
+  });
 
   return {
     registeredUsers,
@@ -292,20 +358,25 @@ export async function getAdminDashboardSnapshot(
     announcements: announcementsResult.count ?? 0,
     readReceipts,
     unreadReceipts: (receiptsResult.data ?? []).length - readReceipts,
-    recentAnnouncements: announcementsResult.data ?? [],
+    recentAnnouncements,
   };
 }
 
 export async function publishAdminAnnouncement(
   userId: string,
-  payload: { content: string; attachments: File[] }
-): Promise<void> {
+  payload: ChatInputPayload
+): Promise<AdminAnnouncement> {
   await requireAdmin(userId);
 
-  const content = payload.content.trim();
-  if (!content && payload.attachments.length === 0) {
+  const content = payload.content.trim() ? payload.content : null;
+  if (content === null && payload.attachments.length === 0) {
     throw new Error("Add a message or attachment before publishing.");
   }
+  const encodedContent = encodeMessageContent(content, {
+    alignment: payload.text_alignment ?? "left",
+    bold: payload.text_bold ?? false,
+    italic: payload.text_italic ?? false,
+  });
 
   const { data: profiles, error: profilesError } = await supabase
     .from("profiles")
@@ -353,13 +424,16 @@ export async function publishAdminAnnouncement(
       });
     }
 
+    const signedAttachments = await signAdminAttachments(
+      storedAttachments.map(parseAttachment)
+    );
     const { data: message, error: messageError } = await supabase
       .from("admin_message")
       .insert({
-        content: content || null,
+        content: encodedContent,
         attachments: storedAttachments,
       })
-      .select("id")
+      .select("id,created_at")
       .single();
 
     if (messageError) {
@@ -373,7 +447,7 @@ export async function publishAdminAnnouncement(
       .upsert(
         recipientIds.map((recipientId) => ({
           admin_message_id: adminMessageId,
-          content: content || null,
+          content: encodedContent,
           attachments: storedAttachments,
           user_id: recipientId,
           is_read: false,
@@ -388,6 +462,15 @@ export async function publishAdminAnnouncement(
       console.error("Could not distribute the admin announcement:", recipientsError);
       throw new Error(`Could not distribute announcement: ${recipientsError.message}`);
     }
+    return {
+      id: message.id,
+      content,
+      attachments: signedAttachments,
+      created_at: message.created_at,
+      alignment: payload.text_alignment ?? "left",
+      bold: payload.text_bold ?? false,
+      italic: payload.text_italic ?? false,
+    };
   } catch (error) {
     if (adminMessageId) {
       const { error: deleteError } = await supabase
@@ -410,4 +493,150 @@ export async function publishAdminAnnouncement(
 
     throw new Error(getErrorMessage(error));
   }
+}
+
+async function restoreAnnouncementRecipients(
+  recipients: Array<{
+    id: string;
+    admin_message_id: string;
+    content: string | null;
+    attachments: Json;
+    user_id: string;
+    is_read: boolean;
+    created_at: string;
+  }>,
+  announcementIds: string[]
+): Promise<string | null> {
+  if (recipients.length === 0) return null;
+
+  const { data: existingAnnouncements, error: lookupError } = await supabase
+    .from("admin_message")
+    .select("id")
+    .in("id", announcementIds);
+  if (lookupError) return lookupError.message;
+
+  const existingIds = new Set(
+    (existingAnnouncements ?? []).map(({ id }) => id)
+  );
+  const rowsToRestore = recipients.filter((recipient) =>
+    existingIds.has(recipient.admin_message_id)
+  );
+  if (rowsToRestore.length === 0) return null;
+
+  const { error } = await supabase
+    .from("admin_message_users")
+    .upsert(rowsToRestore, { onConflict: "id" });
+  return error?.message ?? null;
+}
+
+export async function deleteAdminAnnouncements(
+  userId: string,
+  announcementIds: string[]
+): Promise<{ deletedIds: string[]; attachmentCleanupError?: string }> {
+  await requireAdmin(userId);
+
+  const uniqueIds = [
+    ...new Set(
+      announcementIds
+        .filter((id) => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (uniqueIds.length === 0) {
+    throw new Error("Select one or more announcements to delete.");
+  }
+
+  const { data: announcements, error: lookupError } = await supabase
+    .from("admin_message")
+    .select("id,attachments")
+    .in("id", uniqueIds);
+  if (lookupError) {
+    console.error("Could not load announcements to delete:", lookupError);
+    throw new Error(`Could not load selected announcements: ${lookupError.message}`);
+  }
+
+  if (!announcements || announcements.length !== uniqueIds.length) {
+    throw new Error(
+      "One or more selected announcements are no longer available. Refresh and try again."
+    );
+  }
+
+  const { data: recipients, error: recipientsLookupError } = await supabase
+    .from("admin_message_users")
+    .select("id,admin_message_id,content,attachments,user_id,is_read,created_at")
+    .in("admin_message_id", uniqueIds);
+  if (recipientsLookupError) {
+    console.error("Could not load announcement recipients:", recipientsLookupError);
+    throw new Error(
+      `Could not load announcement recipients: ${recipientsLookupError.message}`
+    );
+  }
+  const recipientRows = recipients ?? [];
+
+  const { data: deletedRecipientRows, error: recipientsDeleteError } =
+    await supabase
+      .from("admin_message_users")
+      .delete()
+      .in("admin_message_id", uniqueIds)
+      .select("id");
+  if (recipientsDeleteError) {
+    console.error("Could not delete announcement recipients:", recipientsDeleteError);
+    throw new Error(
+      `Could not delete announcement recipients: ${recipientsDeleteError.message}`
+    );
+  }
+
+  if ((deletedRecipientRows ?? []).length !== recipientRows.length) {
+    const rollbackError = await restoreAnnouncementRecipients(
+      recipientRows,
+      uniqueIds
+    );
+    throw new Error(
+      rollbackError
+        ? `Could not delete all announcement recipients, and restoring them failed: ${rollbackError}`
+        : "Could not delete all announcement recipients. No announcements were removed."
+    );
+  }
+
+  const { data: deletedAnnouncements, error: deleteError } = await supabase
+    .from("admin_message")
+    .delete()
+    .in("id", uniqueIds)
+    .select("id");
+
+  if (deleteError || (deletedAnnouncements ?? []).length !== uniqueIds.length) {
+    const rollbackError = await restoreAnnouncementRecipients(
+      recipientRows,
+      uniqueIds
+    );
+    console.error("Could not delete admin announcements:", deleteError);
+    throw new Error(
+      rollbackError
+        ? `Could not delete announcements, and restoring their recipient copies failed: ${rollbackError}`
+        : `Could not delete all selected announcements${deleteError ? `: ${deleteError.message}` : "."}`
+    );
+  }
+
+  const paths = [
+    ...new Set(
+      announcements.flatMap((announcement) =>
+        parseAttachments(announcement.attachments).map(({ path }) => path)
+      )
+    ),
+  ];
+  if (paths.length === 0) return { deletedIds: uniqueIds };
+
+  const { error: cleanupError } = await supabase.storage
+    .from(ATTACHMENTS_BUCKET)
+    .remove(paths);
+  if (cleanupError) {
+    console.error("Could not clean up deleted announcement attachments:", cleanupError);
+    return {
+      deletedIds: uniqueIds,
+      attachmentCleanupError: cleanupError.message,
+    };
+  }
+
+  return { deletedIds: uniqueIds };
 }

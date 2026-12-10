@@ -576,7 +576,8 @@ export default function RightPanel({
   const [isForwardDialogOpen, setIsForwardDialogOpen] = useState(false);
   const [messageSelectionMode, setMessageSelectionMode] =
     useState<MessageSelectionMode | null>(null);
-  const isSelectingMessages = messageSelectionMode !== null;
+  const isSelectingMessages =
+    chat?.kind !== "announcement" && messageSelectionMode !== null;
   const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [forwardRecipientIds, setForwardRecipientIds] = useState<string[]>([]);
   const [forwardNotice, setForwardNotice] = useState<{
@@ -959,6 +960,8 @@ export default function RightPanel({
     element: HTMLElement,
     isMine: boolean
   ) => {
+    if (!chat || chat.kind === "announcement") return;
+
     if (messageMenuTimer.current !== null) {
       window.clearTimeout(messageMenuTimer.current);
     }
@@ -980,7 +983,7 @@ export default function RightPanel({
     element: HTMLElement,
     isMine: boolean
   ) => {
-    if (!chat) return;
+    if (!chat || chat.kind === "announcement") return;
 
     if (longPressTimer.current !== null) {
       window.clearTimeout(longPressTimer.current);
@@ -3549,7 +3552,12 @@ export default function RightPanel({
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"
                       }`}
                       onPointerDown={(event) => {
-                        if (isSelectingMessages) return;
+                        if (
+                          isSelectingMessages ||
+                          chat.kind === "announcement"
+                        ) {
+                          return;
+                        }
                         if (event.pointerType === "mouse" && event.button !== 0) {
                           return;
                         }
@@ -3564,7 +3572,12 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
-                        if (isSelectingMessages) return;
+                        if (
+                          isSelectingMessages ||
+                          chat.kind === "announcement"
+                        ) {
+                          return;
+                        }
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -3606,7 +3619,8 @@ export default function RightPanel({
                         </button>
                       )}
 
-                      {contextMenuMessageId === message.id && (
+                      {chat.kind !== "announcement" &&
+                        contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
                           style={
@@ -3704,6 +3718,8 @@ export default function RightPanel({
                           className="whitespace-pre-wrap break-words text-sm leading-6"
                           style={{
                             textAlign: message.text_alignment ?? "left",
+                            fontWeight: message.text_bold ? 700 : 400,
+                            fontStyle: message.text_italic ? "italic" : "normal",
                           }}
                         >
                           {body}
@@ -3806,6 +3822,8 @@ export default function RightPanel({
                   name: currentUser.name,
                   content: payload.content || null,
                   text_alignment: payload.text_alignment ?? "left",
+                  text_bold: payload.text_bold ?? false,
+                  text_italic: payload.text_italic ?? false,
                   attachments: payload.attachments.map((file, index) => ({
                     path: `optimistic/${index}/${file.name}`,
                     name: file.name,

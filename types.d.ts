@@ -505,6 +505,9 @@ export interface AdminMessageRead {
   id: string;
   admin_message_id: string;
   content: string | null;
+  text_alignment?: "left" | "center" | "right" | "justify";
+  text_bold?: boolean;
+  text_italic?: boolean;
   attachments: MessageAttachment[];
   user_id: string;
   is_read: boolean;
@@ -518,6 +521,8 @@ export interface Message {
   name?: string | null;
   content: string | null;
   text_alignment?: "left" | "center" | "right" | "justify";
+  text_bold?: boolean;
+  text_italic?: boolean;
   attachments: MessageAttachment[];
   user_delete: boolean;
   link_delete: boolean;
@@ -532,6 +537,8 @@ export interface SendGroupMessageParams {
   member_ids: string[];
   content: string | null;
   text_alignment?: "left" | "center" | "right" | "justify";
+  text_bold?: boolean;
+  text_italic?: boolean;
   name?: string | null;
   attachments?: Json;
   user_delete?: boolean;

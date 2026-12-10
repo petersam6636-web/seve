@@ -22,6 +22,8 @@ import {
   AlignCenter,
   AlignRight,
   AlignJustify,
+  Bold,
+  Italic,
 } from "lucide-react";
 import type { MessageTextAlignment } from "@/lib/message-format";
 
@@ -33,6 +35,8 @@ export interface ChatInputPayload {
   content: string;
   attachments: File[];
   text_alignment?: MessageTextAlignment;
+  text_bold?: boolean;
+  text_italic?: boolean;
 }
 
 export interface ChatInputProps {
@@ -148,6 +152,8 @@ export default function ChatInput({
   const [content, setContent] = useState("");
   const [textAlignment, setTextAlignment] =
     useState<MessageTextAlignment>("left");
+  const [textBold, setTextBold] = useState(false);
+  const [textItalic, setTextItalic] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -370,11 +376,15 @@ export default function ChatInput({
         content,
         attachments: [...attachments],
         text_alignment: textAlignment,
+        text_bold: textBold,
+        text_italic: textItalic,
       });
 
       // Clear only after successful submission.
       setContent("");
       setTextAlignment("left");
+      setTextBold(false);
+      setTextItalic(false);
       setAttachments([]);
       setMenuOpen(false);
 
@@ -551,6 +561,46 @@ export default function ChatInput({
                     </button>
                   ))}
                 </div>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    role="menuitemcheckbox"
+                    aria-label="Bold"
+                    aria-checked={textBold}
+                    title="Bold"
+                    onClick={() => setTextBold((bold) => !bold)}
+                    className={`flex h-10 items-center justify-center gap-2 rounded-xl text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      textBold
+                        ? "bg-[#7C3AED] text-white"
+                        : isDark
+                          ? "text-[#C4B5FD] hover:bg-white/[0.07]"
+                          : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                    }`}
+                  >
+                    <Bold size={17} aria-hidden="true" />
+                    <span>Bold</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    role="menuitemcheckbox"
+                    aria-label="Italic"
+                    aria-checked={textItalic}
+                    title="Italic"
+                    onClick={() => setTextItalic((italic) => !italic)}
+                    className={`flex h-10 items-center justify-center gap-2 rounded-xl text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      textItalic
+                        ? "bg-[#7C3AED] text-white"
+                        : isDark
+                          ? "text-[#C4B5FD] hover:bg-white/[0.07]"
+                          : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+                    }`}
+                  >
+                    <Italic size={17} aria-hidden="true" />
+                    <span>Italic</span>
+                  </button>
+                </div>
               </div>
 
               <div className="px-3 pb-2 pt-2">
@@ -701,6 +751,8 @@ export default function ChatInput({
                 }`}
                 style={{
                   textAlign: textAlignment,
+                  fontWeight: textBold ? 700 : 400,
+                  fontStyle: textItalic ? "italic" : "normal",
                   scrollbarWidth: "none",
                   msOverflowStyle: "none",
                 }}

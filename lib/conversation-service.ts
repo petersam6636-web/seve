@@ -17,7 +17,7 @@ import { parseGetMembersResult } from "@/lib/parseGetMembersResult";
 import {
   decodeMessageContent,
   encodeMessageContent,
-  type MessageTextAlignment,
+  type MessageTextFormatting,
 } from "@/lib/message-format";
 import { TABLES } from "@/tableNames";
 
@@ -77,12 +77,15 @@ function parseMessage(value: unknown): Message {
   const createdAt = value.created_at;
   const updatedAt = value.updated_at;
   let content: string | null;
-  let textAlignment: MessageTextAlignment = "left";
+  let formatting: MessageTextFormatting = {
+    alignment: "left",
+    bold: false,
+    italic: false,
+  };
 
   if (typeof contentValue === "string") {
-    const decoded = decodeMessageContent(contentValue);
-    content = decoded.content;
-    textAlignment = decoded.alignment;
+    formatting = decodeMessageContent(contentValue);
+    content = formatting.content;
   } else if (contentValue === null) {
     content = null;
   } else {
@@ -109,7 +112,9 @@ function parseMessage(value: unknown): Message {
     sender_id: senderId,
     name: typeof name === "string" ? name : null,
     content,
-    text_alignment: textAlignment,
+    text_alignment: formatting.alignment,
+    text_bold: formatting.bold,
+    text_italic: formatting.italic,
     attachments: attachments.map(parseAttachment),
     user_delete: userDelete === true,
     link_delete: linkDelete === true,
@@ -1450,7 +1455,11 @@ export async function sendConversationMessage(
         ...(senderName?.trim() ? { name: senderName.trim() } : {}),
         content: encodeMessageContent(
           payload.content || null,
-          payload.text_alignment
+          {
+            alignment: payload.text_alignment ?? "left",
+            bold: payload.text_bold ?? false,
+            italic: payload.text_italic ?? false,
+          }
         ),
         attachments: storedAttachments,
         user_delete: false,
@@ -1575,7 +1584,11 @@ export async function sendGroupMessage(
       p_conversation_id: conversationId,
       p_content: encodeMessageContent(
         params.content,
-        params.text_alignment
+        {
+          alignment: params.text_alignment ?? "left",
+          bold: params.text_bold ?? false,
+          italic: params.text_italic ?? false,
+        }
       ),
       p_member_ids: memberIds,
       p_name: params.name?.trim() || null,
