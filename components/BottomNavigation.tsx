@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Settings,
 } from "lucide-react";
-import { getThemeSnapshot, subscribeToTheme } from "@/lib/theme";
 
 export type BottomNavigationTab = "home" | "update" | "settings";
 
@@ -37,18 +36,11 @@ const BottomNavigation = ({
 }: BottomNavigationProps) => {
   const pathname = usePathname();
   const router = useRouter();
-  const [isDark, setIsDark] = useState(false);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const pendingNavigationRef = useRef<{
     action: () => void;
   } | null>(null);
   const navigationTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
-    syncTheme();
-    return subscribeToTheme(syncTheme);
-  }, []);
 
   const navigationItems = [
     {
@@ -145,11 +137,7 @@ const BottomNavigation = ({
     >
       <nav
         aria-label="Bottom navigation"
-        className={`relative mx-auto w-full max-w-sm rounded-full border p-1 backdrop-blur-2xl ${
-          isDark
-            ? "border-[#302844] bg-[#151225]/90 shadow-[0_12px_45px_rgba(0,0,0,0.38)] supports-[backdrop-filter]:bg-[#151225]/75"
-            : "border-[#E8E2F0]/90 bg-white/90 shadow-[0_12px_45px_rgba(34,20,66,0.14)] supports-[backdrop-filter]:bg-white/75"
-        }`}
+        className="relative mx-auto w-full max-w-sm rounded-full border border-[#E8E2F0]/90 bg-white/90 p-1 shadow-[0_12px_45px_rgba(34,20,66,0.14)] backdrop-blur-2xl supports-[backdrop-filter]:bg-white/75 dark:border-[#302844] dark:bg-[#151225]/90 dark:shadow-[0_12px_45px_rgba(0,0,0,0.38)] dark:supports-[backdrop-filter]:bg-[#151225]/75"
       >
         {/* Navigation track */}
         <div
@@ -170,32 +158,20 @@ const BottomNavigation = ({
             style={{
               transform: `translateX(${(pendingIndex ?? activeIndex) * 100}%)`,
             }}
-            className={`bottom-nav-indicator pointer-events-none absolute left-0 top-0 z-0 h-full w-[calc(100%/3)] overflow-hidden rounded-full border backdrop-blur-xl ${
-              isDark
-                ? "border-[#A78BFA]/25 bg-gradient-to-br from-[#302844] via-[#201A35] to-[#151225] shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_5px_20px_rgba(0,0,0,0.24)]"
-                : "border-[#7C3AED]/15 bg-gradient-to-br from-white via-[#F8F7FC] to-[#F1EDFA] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_5px_20px_rgba(34,20,66,0.1)]"
-            }`}
+            className="bottom-nav-indicator pointer-events-none absolute left-0 top-0 z-0 h-full w-[calc(100%/3)] overflow-hidden rounded-full border border-[#7C3AED]/15 bg-gradient-to-br from-white via-[#F8F7FC] to-[#F1EDFA] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_5px_20px_rgba(34,20,66,0.1)] backdrop-blur-xl dark:border-[#A78BFA]/25 dark:from-[#302844] dark:via-[#201A35] dark:to-[#151225] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_5px_20px_rgba(0,0,0,0.24)]"
           >
             {/* Glass reflection */}
             <span
-              className={`absolute inset-x-5 top-0 h-px bg-gradient-to-r ${
-                isDark
-                  ? "from-transparent via-white/35 to-transparent"
-                  : "from-transparent via-[#7C3AED]/20 to-transparent"
-              }`}
+              className="absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[#7C3AED]/20 to-transparent dark:via-white/35"
             />
 
             {/* Soft liquid glow */}
             <span
-              className={`absolute -right-3 -top-4 h-14 w-14 rounded-full blur-2xl ${
-                isDark ? "bg-[#8B5CF6]/20" : "bg-[#A78BFA]/20"
-              }`}
+              className="absolute -right-3 -top-4 h-14 w-14 rounded-full bg-[#A78BFA]/20 blur-2xl dark:bg-[#8B5CF6]/20"
             />
 
             <span
-              className={`absolute -bottom-5 -left-3 h-12 w-12 rounded-full blur-2xl ${
-                isDark ? "bg-[#C084FC]/10" : "bg-[#7C3AED]/10"
-              }`}
+              className="absolute -bottom-5 -left-3 h-12 w-12 rounded-full bg-[#7C3AED]/10 blur-2xl dark:bg-[#C084FC]/10"
             />
           </span>
 
@@ -209,46 +185,16 @@ const BottomNavigation = ({
                   <Icon
                     size={19}
                     strokeWidth={isActive ? 2.3 : 1.8}
-                    className={`
-                      transition-all duration-[40ms]
-                      ${isActive
-                        ? isDark
-                          ? "scale-110 text-[#F5F3FF] drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]"
-                          : "scale-110 text-[#7C3AED] drop-shadow-[0_0_8px_rgba(124,58,237,0.18)]"
-                        : isDark
-                          ? "text-[#AAA3BB] group-hover:text-[#F5F3FF]"
-                          : "text-[#706B80] group-hover:text-[#191329]"}
-                    `}
+                    className={`transition-all duration-[40ms] ${isActive ? "scale-110 text-[#7C3AED] drop-shadow-[0_0_8px_rgba(124,58,237,0.18)] dark:text-[#F5F3FF] dark:drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]" : "text-[#706B80] group-hover:text-[#191329] dark:text-[#AAA3BB] dark:group-hover:text-[#F5F3FF]"}`}
                   />
                   <span
-                    className={`
-                      text-[10px] font-medium tracking-wide
-                      transition-all duration-[40ms]
-                      ${isActive
-                        ? isDark
-                          ? "font-semibold text-[#F5F3FF]"
-                          : "font-semibold text-[#7C3AED]"
-                        : isDark
-                          ? "text-[#AAA3BB] group-hover:text-[#F5F3FF]"
-                          : "text-[#706B80] group-hover:text-[#191329]"}
-                    `}
+                    className={`text-[10px] font-medium tracking-wide transition-all duration-[40ms] ${isActive ? "font-semibold text-[#7C3AED] dark:text-[#F5F3FF]" : "text-[#706B80] group-hover:text-[#191329] dark:text-[#AAA3BB] dark:group-hover:text-[#F5F3FF]"}`}
                   >
                     {item.name}
                   </span>
                 </>
               );
-              const itemClassName = `group relative flex flex-1
-                flex-col items-center justify-center
-                gap-0.5 rounded-full
-                px-2 py-2
-                outline-none
-                transition-colors duration-[40ms]
-                focus-visible:ring-2 ${
-                  isDark
-                    ? "focus-visible:ring-[#A78BFA]/70"
-                    : "focus-visible:ring-[#7C3AED]/70"
-                }
-              `;
+              const itemClassName = "group relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-2 outline-none transition-colors duration-[40ms] focus-visible:ring-2 focus-visible:ring-[#7C3AED]/70 dark:focus-visible:ring-[#A78BFA]/70";
 
               return (
                 item.onClick ? (
