@@ -258,6 +258,8 @@ export default function AdminDashboard({
     setAnnouncementError(null);
     setIsDeletingAnnouncements(true);
     setIsDeleteConfirmationOpen(false);
+    setIsSelectingAnnouncements(false);
+    setSelectedAnnouncementIds([]);
     startTransition(async () => {
       removeOptimisticAnnouncements(ids);
       try {
@@ -272,8 +274,6 @@ export default function AdminDashboard({
             ({ id }) => !result.deletedIds.includes(id)
           ),
         }));
-        setSelectedAnnouncementIds([]);
-        setIsSelectingAnnouncements(false);
         if (result.attachmentCleanupError) {
           setAnnouncementError(
             `Announcements were deleted, but some attachments could not be removed: ${result.attachmentCleanupError}`
@@ -282,6 +282,8 @@ export default function AdminDashboard({
       } catch (error) {
         console.error("Could not delete selected announcements:", error);
         setAnnouncementError(errorText(error));
+        setSelectedAnnouncementIds(ids);
+        setIsSelectingAnnouncements(true);
       } finally {
         setIsDeletingAnnouncements(false);
       }
@@ -658,15 +660,8 @@ export default function AdminDashboard({
                       }
                       className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-red-600 px-3 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Trash2
-                        size={18}
-                        className={isDeletingAnnouncements ? "animate-pulse" : ""}
-                      />
-                      <span>
-                        {isDeletingAnnouncements
-                          ? "Deleting..."
-                          : `Delete (${selectedAnnouncementIds.length})`}
-                      </span>
+                      <Trash2 size={18} />
+                      <span>Delete ({selectedAnnouncementIds.length})</span>
                     </button>
                   </>
                 ) : (
@@ -1025,7 +1020,7 @@ export default function AdminDashboard({
                 className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-wait disabled:opacity-60"
               >
                 <Trash2 size={16} />
-                {isDeletingAnnouncements ? "Deleting..." : "Delete"}
+                Delete
               </button>
             </div>
           </section>
