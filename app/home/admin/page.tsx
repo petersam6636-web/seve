@@ -1,10 +1,12 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAdminDestination } from "@/lib/role-routing";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import AdminDashboard from "./AdminDashboard";
 import Loading from "../Loading";
 import type { AdminDashboardSnapshot } from "@/lib/admin-message-service";
+import type { ChatTheme } from "../chat.types";
 
 interface AdminHomeProps {
   searchParams: Promise<{
@@ -122,6 +124,9 @@ async function AuthenticatedAdminHome({
   }
 
   const initialSnapshot = await loadAdminSnapshot(supabase);
+  const cookieStore = await cookies();
+  const initialTheme: ChatTheme =
+    cookieStore.get("servenext-theme")?.value === "dark" ? "dark" : "light";
 
   const metadataName = user.user_metadata?.full_name;
   return (
@@ -134,6 +139,7 @@ async function AuthenticatedAdminHome({
       }
       adminEmail={user.email ?? null}
       initialSnapshot={initialSnapshot}
+      initialTheme={initialTheme}
     />
   );
 }

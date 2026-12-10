@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 import ContextFile from "@/lib/ContextFile";
 import "./globals.css";
 
@@ -15,8 +16,13 @@ export const viewport: Viewport = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const cookieStore = await cookies();
+  const initialTheme =
+    cookieStore.get("servenext-theme")?.value === "dark" ? "dark" : "light";
+
   return (
     <html
+      data-theme={initialTheme}
       className="scheme-light dark:scheme-dark"
       lang="en"
       suppressHydrationWarning
@@ -25,7 +31,7 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              'document.documentElement.dataset.theme=localStorage.getItem("servenext-theme")==="dark"?"dark":"light";',
+              'try{const theme=localStorage.getItem("servenext-theme");if(theme==="dark"||theme==="light")document.documentElement.dataset.theme=theme;}catch{}',
           }}
         />
       </head>

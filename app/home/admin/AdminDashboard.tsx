@@ -89,6 +89,7 @@ interface AdminDashboardProps {
   adminName: string;
   adminEmail: string | null;
   initialSnapshot: AdminDashboardSnapshot;
+  initialTheme: ChatTheme;
 }
 
 function formatAnnouncementDate(value: string): string {
@@ -109,11 +110,12 @@ export default function AdminDashboard({
   adminName,
   adminEmail,
   initialSnapshot,
+  initialTheme,
 }: AdminDashboardProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<BottomNavigationTab>("home");
   const [returnTab, setReturnTab] = useState<"home" | "settings">("home");
-  const [theme, setTheme] = useState<ChatTheme>("light");
+  const [theme, setTheme] = useState<ChatTheme>(initialTheme);
   const [snapshot, setSnapshot] = useState<AdminDashboardSnapshot>(initialSnapshot);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [announcementError, setAnnouncementError] = useState<string | null>(null);
@@ -500,7 +502,7 @@ export default function AdminDashboard({
         )}
 
         {activeTab === "update" && (
-          <section className={`flex h-[100dvh] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#151225]" : "bg-white"}`}>
+          <section className={`flex h-[100dvh] min-h-[420px] w-full flex-col overflow-hidden ${isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"}`}>
             <header className={`h-[76px] shrink-0 border-b ${isDark ? "border-[#302844]" : "border-[#E8E2F0]"}`}>
               <div className="mx-auto flex h-full w-full max-w-6xl items-center gap-3 px-5 md:px-8">
                 <button
@@ -580,7 +582,7 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <div className={`shrink-0 w-full ${isDark ? "bg-[#151225]" : "bg-white"}`}>
+            <div className="w-full shrink-0">
               <ChatInput
                 theme={theme}
                 placeholder="Write a message"
