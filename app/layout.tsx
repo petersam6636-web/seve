@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { cookies } from "next/headers";
 import ContextFile from "@/lib/ContextFile";
 import "./globals.css";
 
@@ -13,16 +12,11 @@ export const viewport: Viewport = {
   themeColor: "#7C3AED",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  const cookieStore = await cookies();
-  const initialTheme =
-    cookieStore.get("servenext-theme")?.value === "dark" ? "dark" : "light";
-
   return (
     <html
-      data-theme={initialTheme}
       className="scheme-light dark:scheme-dark"
       lang="en"
       suppressHydrationWarning
