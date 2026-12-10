@@ -3,16 +3,48 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAdminDestination } from "@/lib/role-routing";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { decodeMessageContent } from "@/lib/message-format";
 import AdminDashboard from "./AdminDashboard";
 import Loading from "../Loading";
 import type { AdminDashboardSnapshot } from "@/lib/admin-message-service";
 import type { ChatTheme } from "../chat.types";
+import type { Json, MessageAttachment } from "@/types";
 
 interface AdminHomeProps {
   searchParams: Promise<{
     id?: string | string[];
     created_at?: string | string[];
   }>;
+}
+
+function isRecord(value: Json): value is { [key: string]: Json | undefined } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseAnnouncementAttachments(value: Json): MessageAttachment[] {
+  if (value === null) return [];
+  if (!Array.isArray(value)) {
+    throw new Error("An announcement contains invalid attachment data.");
+  }
+
+  return value.map((attachment) => {
+    if (
+      !isRecord(attachment) ||
+      typeof attachment.path !== "string" ||
+      typeof attachment.name !== "string" ||
+      typeof attachment.content_type !== "string" ||
+      typeof attachment.size !== "number"
+    ) {
+      throw new Error("An announcement contains invalid attachment data.");
+    }
+
+    return {
+      path: attachment.path,
+      name: attachment.name,
+      content_type: attachment.content_type,
+      size: attachment.size,
+    };
+  });
 }
 
 async function loadAdminSnapshot(
@@ -32,7 +64,7 @@ async function loadAdminSnapshot(
     supabase.from("user_groups").select("group_id", { count: "exact", head: true }),
     supabase
       .from("admin_message")
-      .select("id,content,created_at", { count: "exact" })
+      .select("id,content,attachments,created_at", { count: "exact" })
       .order("created_at", { ascending: false })
       .limit(5),
     supabase.from("admin_message_users").select("id,is_read"),
@@ -63,6 +95,58 @@ async function loadAdminSnapshot(
   );
   const onlineUsers = Math.min(registeredUsers, onlineUserIds.size);
   const readReceipts = (receiptsResult.data ?? []).filter(({ is_read }) => is_read).length;
+  const parsedAnnouncements = (announcementsResult.data ?? []).map(
+    (announcement) => {
+      const decoded =
+        typeof announcement.content === "string"
+          ? decodeMessageContent(announcement.content)
+          : {
+              content: null,
+              alignment: "left" as const,
+              bold: false,
+              italic: false,
+            };
+      return {
+        id: announcement.id,
+        ...decoded,
+        attachments: parseAnnouncementAttachments(announcement.attachments),
+        created_at: announcement.created_at,
+      };
+    }
+  );
+  const attachmentPaths = [
+    ...new Set(
+      parsedAnnouncements.flatMap(({ attachments }) =>
+        attachments.map(({ path }) => path)
+      )
+    ),
+  ];
+  const signedUrls = new Map<string, string>();
+  for (let start = 0; start < attachmentPaths.length; start += 100) {
+    const paths = attachmentPaths.slice(start, start + 100);
+    const { data, error } = await supabase.storage
+      .from("attachments")
+      .createSignedUrls(paths, 60 * 60);
+    if (error) {
+      console.error("Could not sign admin announcement attachments:", error);
+      throw new Error("Could not load announcement attachments.");
+    }
+    for (const result of data ?? []) {
+      if (typeof result.path === "string" && result.signedUrl) {
+        signedUrls.set(result.path, result.signedUrl);
+      }
+    }
+  }
+  const recentAnnouncements = parsedAnnouncements.map((announcement) => ({
+    ...announcement,
+    attachments: announcement.attachments.map((attachment) => {
+      const url = signedUrls.get(attachment.path);
+      if (!url) {
+        throw new Error(`Could not load attachment "${attachment.name}".`);
+      }
+      return { ...attachment, url };
+    }),
+  }));
 
   return {
     registeredUsers,
@@ -73,7 +157,7 @@ async function loadAdminSnapshot(
     announcements: announcementsResult.count ?? 0,
     readReceipts,
     unreadReceipts: (receiptsResult.data ?? []).length - readReceipts,
-    recentAnnouncements: announcementsResult.data ?? [],
+    recentAnnouncements,
   };
 }
 

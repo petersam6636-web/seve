@@ -3,6 +3,14 @@ export type AppTheme = "light" | "dark";
 const themeChangeEvent = "servenext-theme-change";
 
 export function getThemeSnapshot(): AppTheme {
+  if (typeof window !== "undefined") {
+    try {
+      const savedTheme = window.localStorage.getItem("servenext-theme");
+      if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
+    } catch {
+      // Fall back to the active document theme when storage is unavailable.
+    }
+  }
   if (typeof document === "undefined") return "light";
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
