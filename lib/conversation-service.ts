@@ -84,8 +84,13 @@ function parseMessage(value: unknown): Message {
   };
 
   if (typeof contentValue === "string") {
-    formatting = decodeMessageContent(contentValue);
-    content = formatting.content;
+    const decoded = decodeMessageContent(contentValue);
+    content = decoded.content;
+    formatting = {
+      alignment: decoded.alignment,
+      bold: decoded.bold,
+      italic: decoded.italic,
+    };
   } else if (contentValue === null) {
     content = null;
   } else {

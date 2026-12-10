@@ -392,6 +392,10 @@ export default function HomePage({
     Record<string, ChatActivity>
   >({});
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const selectedChatIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedChatIdRef.current = selectedChatId;
+  }, [selectedChatId]);
   const [showDeleteHint, setShowDeleteHint] = useState(false);
   const deleteHintTimer = useRef<number | null>(null);
   const seenIncomingMessageIds = useRef(new Set<string>());
@@ -1258,6 +1262,63 @@ export default function HomePage({
     },
     []
   );
+
+  useEffect(() => {
+    let active = true;
+    let refreshTimer: number | null = null;
+    const refreshAnnouncements = () => {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void getAdminMessages(authenticatedUserId)
+          .then((announcementRows) => {
+            if (!active) return;
+            setAdminMessageReads(announcementRows);
+            const announcementMessages =
+              announcementRows.map(toAnnouncementChatMessage);
+            updateChatActivity(
+              ANNOUNCEMENT_CHAT_ID,
+              mostRecentMessage(announcementMessages)
+            );
+            setAdminMessagesError(null);
+            if (selectedChatIdRef.current === ANNOUNCEMENT_CHAT_ID) {
+              setMessages(announcementMessages);
+              setMessagesError(null);
+            }
+          })
+          .catch((error: unknown) => {
+            if (!active) return;
+            console.error("Could not refresh announcements:", error);
+            const errorMessage =
+              error instanceof Error ? error.message : String(error);
+            setAdminMessagesError(errorMessage);
+            if (selectedChatIdRef.current === ANNOUNCEMENT_CHAT_ID) {
+              setMessagesError(errorMessage);
+            }
+          });
+      }, 120);
+    };
+
+    const channel = supabase
+      .channel(`admin-announcements:${authenticatedUserId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "admin_message_users",
+          filter: `user_id=eq.${authenticatedUserId}`,
+        },
+        refreshAnnouncements
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [authenticatedUserId, updateChatActivity]);
 
   useEffect(() => {
     let active = true;
