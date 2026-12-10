@@ -13,7 +13,7 @@ export const viewport: Viewport = {
   themeColor: "#7C3AED",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const cookieStore = await cookies();
