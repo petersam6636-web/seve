@@ -7,7 +7,6 @@ import {
   useState,
   type ChangeEvent,
   type DragEvent,
-  type KeyboardEvent,
 } from "react";
 
 import {
@@ -396,23 +395,6 @@ export default function ChatInput({
   );
 
   // ============================================
-  // KEYBOARD SHORTCUTS
-  // ============================================
-
-  const handleKeyDown = (
-    event: KeyboardEvent<HTMLTextAreaElement>
-  ) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      void handleSend();
-    }
-  };
-
-  // ============================================
   // UI
   // ============================================
 
@@ -650,7 +632,6 @@ export default function ChatInput({
                 value={content}
                 disabled={busy}
                 onChange={(event) => handleContentChange(event.target.value)}
-                onKeyDown={handleKeyDown}
                 placeholder={placeholder}
                 aria-label="Write a message"
                 className={`max-h-[200px] min-h-[40px] min-w-0 flex-1
