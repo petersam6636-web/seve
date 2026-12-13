@@ -87,10 +87,9 @@ const LIVE_CHAT_LIST_ERROR = "Live chat list updates are unavailable.";
 const LIVE_MESSAGE_ERROR =
   "You’re offline. Connect to the internet to receive live messages.";
 const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
-const CONVERSATION_CACHE_TTL_MS = 30_000;
 
 interface CachedConversation {
-  conversationId: string;
+  conversationId: string | null;
   messages: ChatMessageItem[];
   fetchedAt: number;
 }
@@ -863,6 +862,16 @@ export default function HomePage({
                 : message
             );
           });
+          const announcementMessages =
+            messagesForUser.map(toAnnouncementChatMessage);
+          messageCacheRef.current.set(
+            `${authenticatedUserId}:announcement:${ANNOUNCEMENT_CHAT_ID}`,
+            {
+                conversationId: null,
+                messages: announcementMessages,
+                fetchedAt: Date.now(),
+            }
+          );
           setAdminMessagesError(null);
         }
       })
@@ -1320,6 +1329,14 @@ export default function HomePage({
             setAdminMessageReads(announcementRows);
             const announcementMessages =
               announcementRows.map(toAnnouncementChatMessage);
+            messageCacheRef.current.set(
+              `${authenticatedUserId}:announcement:${ANNOUNCEMENT_CHAT_ID}`,
+              {
+                conversationId: null,
+                messages: announcementMessages,
+                fetchedAt: Date.now(),
+              }
+            );
             updateChatActivity(
               ANNOUNCEMENT_CHAT_ID,
               mostRecentMessage(announcementMessages)
@@ -1388,6 +1405,48 @@ export default function HomePage({
 
     if (selectedChat?.kind === "announcement") {
       setConversationUserId(selectedChatId);
+      if (cachedConversation && cachedConversation.fetchedAt > 0) {
+        setIsLoadingMessages(false);
+        const unreadIds = cachedMessages
+          ?.filter((message) => !message.is_read)
+          .map(({ id }) => id) ?? [];
+        if (unreadIds.length > 0) {
+          void markAdminMessagesRead(authenticatedUserId, unreadIds)
+            .then(() => {
+              if (!active) return;
+              const readMessages = (cachedMessages ?? []).map((message) => ({
+                ...message,
+                is_read: true,
+              }));
+              setMessages(readMessages);
+              setAdminMessageReads((current) =>
+                current.map((message) =>
+                  unreadIds.includes(message.id)
+                    ? { ...message, is_read: true }
+                    : message
+                )
+              );
+              messageCacheRef.current.set(cacheKey, {
+                conversationId: null,
+                messages: readMessages,
+                fetchedAt: Date.now(),
+              });
+            })
+            .catch((error: unknown) => {
+              if (!active) return;
+              console.error("Could not mark cached announcements as read:", error);
+              const message =
+                error instanceof Error ? error.message : String(error);
+              setAdminMessagesError(message);
+              setMessagesError(message);
+            });
+        }
+
+        return () => {
+          active = false;
+        };
+      }
+
       setIsLoadingMessages(true);
 
       void getAdminMessages(authenticatedUserId)
@@ -1399,6 +1458,11 @@ export default function HomePage({
           const announcementMessages =
             announcementRows.map(toAnnouncementChatMessage);
           setMessages(announcementMessages);
+          messageCacheRef.current.set(cacheKey, {
+            conversationId: null,
+            messages: announcementMessages,
+            fetchedAt: Date.now(),
+          });
           updateChatActivity(
             selectedChatId,
             mostRecentMessage(announcementMessages)
@@ -1416,7 +1480,13 @@ export default function HomePage({
             is_read: true,
           }));
           setAdminMessageReads(readRows);
-          setMessages(readRows.map(toAnnouncementChatMessage));
+          const readMessages = readRows.map(toAnnouncementChatMessage);
+          setMessages(readMessages);
+          messageCacheRef.current.set(cacheKey, {
+            conversationId: null,
+            messages: readMessages,
+            fetchedAt: Date.now(),
+          });
         })
         .catch((error: unknown) => {
           if (!active) return;
@@ -1433,10 +1503,7 @@ export default function HomePage({
       };
     }
 
-    if (
-      cachedConversation &&
-      Date.now() - cachedConversation.fetchedAt < CONVERSATION_CACHE_TTL_MS
-    ) {
+    if (cachedConversation && cachedConversation.fetchedAt > 0) {
       setConversationId(cachedConversation.conversationId);
       setConversationUserId(selectedChatId);
       setIsLoadingMessages(false);
