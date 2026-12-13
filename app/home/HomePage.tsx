@@ -771,10 +771,16 @@ export default function HomePage({
     );
   }, [authenticatedUserId]);
 
+  const selectedChatKindForCache =
+    chats.find((chat) => chat.id === selectedChatId)?.kind ??
+    blockedChats.find((chat) => chat.id === selectedChatId)?.kind ??
+    blockedGroupChats.find((chat) => chat.id === selectedChatId)?.kind ??
+    "member";
+
   useEffect(() => {
     if (!selectedChatId || conversationUserId !== selectedChatId) return;
     const cache = messageCacheRef.current;
-    const cacheKey = `${authenticatedUserId}:${selectedChat?.kind ?? "member"}:${selectedChatId}`;
+    const cacheKey = `${authenticatedUserId}:${selectedChatKindForCache}:${selectedChatId}`;
     const cachedConversation = cache.get(cacheKey);
     if (cachedConversation) {
       cache.set(cacheKey, {
@@ -789,7 +795,7 @@ export default function HomePage({
     }
   }, [
     authenticatedUserId,
-    selectedChat?.kind,
+    selectedChatKindForCache,
     selectedChatId,
     conversationUserId,
     messages,
