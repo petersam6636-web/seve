@@ -1137,8 +1137,8 @@ export async function getUnreadConversationSummaries(
   userId: string
 ): Promise<Record<string, UnreadConversationSummary>> {
   const { data: memberships, error: membershipsError } = await supabase
-    .from(TABLES.CONVERSATION_MEMBERS)
-    .select("conversation_id")
+    .from(TABLES.USER_GROUPS)
+    .select("group_id")
     .eq("user_id", userId);
 
   if (membershipsError) {
@@ -1146,14 +1146,14 @@ export async function getUnreadConversationSummaries(
     throw new Error(formatSupabaseError(membershipsError));
   }
 
-  const membershipConversationIds = [
-    ...new Set((memberships ?? []).map(({ conversation_id }) => conversation_id)),
+  const membershipGroupIds = [
+    ...new Set((memberships ?? []).map(({ group_id }) => group_id)),
   ];
-  const { data: groups, error: groupsError } = membershipConversationIds.length
+  const { data: groups, error: groupsError } = membershipGroupIds.length
     ? await supabase
         .from(TABLES.CONVERSATION_GROUPS)
         .select("id")
-        .in("id", membershipConversationIds)
+        .in("id", membershipGroupIds)
     : { data: [], error: null };
 
   if (groupsError) {

@@ -87,6 +87,13 @@ const LIVE_CHAT_LIST_ERROR = "Live chat list updates are unavailable.";
 const LIVE_MESSAGE_ERROR =
   "You’re offline. Connect to the internet to receive live messages.";
 const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
+const CONVERSATION_CACHE_TTL_MS = 30_000;
+
+interface CachedConversation {
+  conversationId: string;
+  messages: ChatMessageItem[];
+  fetchedAt: number;
+}
 
 interface ChatActivity {
   lastMessageAt: string;
@@ -728,7 +735,7 @@ export default function HomePage({
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
   const messagesRef = useRef(messages);
-  const messageCacheRef = useRef(new Map<string, ChatMessageItem[]>());
+  const messageCacheRef = useRef(new Map<string, CachedConversation>());
   const isRealtimeOffline =
     unreadError === LIVE_CHAT_LIST_ERROR ||
     activityError === LIVE_CHAT_LIST_ERROR ||
@@ -767,14 +774,26 @@ export default function HomePage({
   useEffect(() => {
     if (!selectedChatId || conversationUserId !== selectedChatId) return;
     const cache = messageCacheRef.current;
-    const cacheKey = `${authenticatedUserId}:${selectedChatId}`;
-    cache.delete(cacheKey);
-    cache.set(cacheKey, messages);
+    const cacheKey = `${authenticatedUserId}:${selectedChat?.kind ?? "member"}:${selectedChatId}`;
+    const cachedConversation = cache.get(cacheKey);
+    if (cachedConversation) {
+      cache.set(cacheKey, {
+        ...cachedConversation,
+        messages,
+        fetchedAt: Date.now(),
+      });
+    }
     if (cache.size > 20) {
       const oldestKey = cache.keys().next().value;
       if (oldestKey) cache.delete(oldestKey);
     }
-  }, [authenticatedUserId, selectedChatId, conversationUserId, messages]);
+  }, [
+    authenticatedUserId,
+    selectedChat?.kind,
+    selectedChatId,
+    conversationUserId,
+    messages,
+  ]);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
@@ -986,6 +1005,28 @@ export default function HomePage({
               : null;
           const isNewMessage =
             !messageId || !seenIncomingMessageIds.current.has(messageId);
+          const incomingConversationId =
+            "conversation_id" in incomingMessage &&
+            typeof incomingMessage.conversation_id === "string"
+              ? incomingMessage.conversation_id
+              : null;
+          if (incomingConversationId) {
+            const isGroupMessage = availableGroups.some(
+              (group) => group.id === incomingConversationId
+            );
+            const chatId =
+              isGroupMessage || !incomingMessage.sender_id
+                ? incomingConversationId
+                : incomingMessage.sender_id;
+            const cacheKey = `${authenticatedUserId}:${isGroupMessage ? "group" : "member"}:${chatId}`;
+            const cachedConversation = messageCacheRef.current.get(cacheKey);
+            if (cachedConversation) {
+              messageCacheRef.current.set(cacheKey, {
+                ...cachedConversation,
+                fetchedAt: 0,
+              });
+            }
+          }
           if (messageId && isNewMessage) {
             const seenIds = seenIncomingMessageIds.current;
             if (seenIds.size >= 100) {
@@ -1008,11 +1049,6 @@ export default function HomePage({
             "Notification" in window &&
             window.Notification.permission === "granted"
           ) {
-            const incomingConversationId =
-              "conversation_id" in incomingMessage &&
-              typeof incomingMessage.conversation_id === "string"
-                ? incomingMessage.conversation_id
-                : null;
             const group = availableGroups.find(
               (candidate) => candidate.id === incomingConversationId
             );
@@ -1337,10 +1373,12 @@ export default function HomePage({
       };
     }
 
-    const cacheKey = `${authenticatedUserId}:${selectedChatId}`;
-    const cachedMessages = messageCacheRef.current.get(cacheKey);
+    const chatKind = selectedChat?.kind ?? "member";
+    const cacheKey = `${authenticatedUserId}:${chatKind}:${selectedChatId}`;
+    const cachedConversation = messageCacheRef.current.get(cacheKey);
+    const cachedMessages = cachedConversation?.messages;
     setMessages(cachedMessages ?? []);
-    setIsLoadingMessages(cachedMessages === undefined);
+    setIsLoadingMessages(cachedConversation === undefined);
 
     if (selectedChat?.kind === "announcement") {
       setConversationUserId(selectedChatId);
@@ -1389,8 +1427,40 @@ export default function HomePage({
       };
     }
 
+    if (
+      cachedConversation &&
+      Date.now() - cachedConversation.fetchedAt < CONVERSATION_CACHE_TTL_MS
+    ) {
+      setConversationId(cachedConversation.conversationId);
+      setConversationUserId(selectedChatId);
+      setIsLoadingMessages(false);
+      messageCacheRef.current.set(cacheKey, {
+        ...cachedConversation,
+        fetchedAt: Date.now(),
+      });
+      const markRead =
+        chatKind === "group"
+          ? markGroupConversationAsRead(
+              cachedMessages?.map((message) => message.id) ?? [],
+              authenticatedUserId
+            )
+          : markConversationMessagesRead(
+              cachedConversation.conversationId,
+              authenticatedUserId
+            );
+      void markRead.catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not mark cached conversation messages as read:", error);
+        setUnreadError(error instanceof Error ? error.message : String(error));
+      });
+
+      return () => {
+        active = false;
+      };
+    }
+
     const loadConversation = () =>
-      selectedChat?.kind === "group"
+      chatKind === "group"
         ? getGroupConversation(authenticatedUserId, selectedChatId)
         : getConversation(authenticatedUserId, selectedChatId);
 
@@ -1410,10 +1480,23 @@ export default function HomePage({
               new Date(left.created_at).getTime() -
               new Date(right.created_at).getTime()
           );
-        setMessages(sortedMessages(conversation.messages));
+        const threadMessages = conversation.messages.filter(
+          (message) => message.conversation_id === conversation.conversation_id
+        );
+        if (threadMessages.length !== conversation.messages.length) {
+          console.error(
+            "Conversation history included messages from a different thread; those messages were excluded."
+          );
+        }
+        setMessages(sortedMessages(threadMessages));
+        messageCacheRef.current.set(cacheKey, {
+          conversationId: conversation.conversation_id,
+          messages: sortedMessages(threadMessages),
+          fetchedAt: Date.now(),
+        });
         updateChatActivity(
           selectedChatId,
-          mostRecentMessage(conversation.messages)
+          mostRecentMessage(threadMessages)
         );
         setIsLoadingMessages(false);
 
@@ -1421,11 +1504,11 @@ export default function HomePage({
           let groupReadMessageIds = new Set<string>();
           if (isGroupConversation) {
             await markGroupConversationAsRead(
-              conversation.messages.map((message) => message.id),
+              threadMessages.map((message) => message.id),
               authenticatedUserId
             );
             groupReadMessageIds = await getGroupReadMessageIds(
-              conversation.messages
+              threadMessages
                 .filter((message) => message.sender_id === authenticatedUserId)
                 .map((message) => message.id),
               authenticatedUserId
@@ -1441,12 +1524,12 @@ export default function HomePage({
           setMessages(
             isGroupConversation
               ? applyGroupReadStatuses(
-                  sortedMessages(conversation.messages),
+                  sortedMessages(threadMessages),
                   authenticatedUserId,
                   groupReadMessageIds
                 )
               : sortedMessages(
-                  conversation.messages.map((message) =>
+                  threadMessages.map((message) =>
                     message.sender_id === authenticatedUserId
                       ? message
                       : { ...message, is_read: true }
