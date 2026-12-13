@@ -89,7 +89,7 @@ const LIVE_MESSAGE_ERROR =
 const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
 
 interface CachedConversation {
-  conversationId: string | null;
+  conversationId: string;
   messages: ChatMessageItem[];
   fetchedAt: number;
 }
@@ -867,7 +867,7 @@ export default function HomePage({
           messageCacheRef.current.set(
             `${authenticatedUserId}:announcement:${ANNOUNCEMENT_CHAT_ID}`,
             {
-                conversationId: null,
+                conversationId: ANNOUNCEMENT_CHAT_ID,
                 messages: announcementMessages,
                 fetchedAt: Date.now(),
             }
@@ -1332,7 +1332,7 @@ export default function HomePage({
             messageCacheRef.current.set(
               `${authenticatedUserId}:announcement:${ANNOUNCEMENT_CHAT_ID}`,
               {
-                conversationId: null,
+                conversationId: ANNOUNCEMENT_CHAT_ID,
                 messages: announcementMessages,
                 fetchedAt: Date.now(),
               }
@@ -1427,7 +1427,7 @@ export default function HomePage({
                 )
               );
               messageCacheRef.current.set(cacheKey, {
-                conversationId: null,
+                conversationId: ANNOUNCEMENT_CHAT_ID,
                 messages: readMessages,
                 fetchedAt: Date.now(),
               });
@@ -1447,7 +1447,7 @@ export default function HomePage({
         };
       }
 
-      setIsLoadingMessages(true);
+      setIsLoadingMessages(cachedConversation === undefined);
 
       void getAdminMessages(authenticatedUserId)
         .then(async (announcementRows) => {
@@ -1459,7 +1459,7 @@ export default function HomePage({
             announcementRows.map(toAnnouncementChatMessage);
           setMessages(announcementMessages);
           messageCacheRef.current.set(cacheKey, {
-            conversationId: null,
+            conversationId: ANNOUNCEMENT_CHAT_ID,
             messages: announcementMessages,
             fetchedAt: Date.now(),
           });
@@ -1483,7 +1483,7 @@ export default function HomePage({
           const readMessages = readRows.map(toAnnouncementChatMessage);
           setMessages(readMessages);
           messageCacheRef.current.set(cacheKey, {
-            conversationId: null,
+            conversationId: ANNOUNCEMENT_CHAT_ID,
             messages: readMessages,
             fetchedAt: Date.now(),
           });
