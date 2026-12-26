@@ -471,8 +471,16 @@ export default function ChatInput({
       typingTimerRef.current = window.setTimeout(() => {
         typingTimerRef.current = null;
         onTypingChange(false);
-      }, 1_800);
+      }, 2_400);
     }
+  };
+
+  const handleEditorBlur = () => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    onTypingChange?.(false);
   };
 
   useEffect(
@@ -818,6 +826,7 @@ export default function ChatInput({
                   aria-multiline="true"
                   aria-disabled={busy}
                   onInput={() => handleContentChange()}
+                  onBlur={handleEditorBlur}
                   onKeyUp={readEditorContent}
                   onMouseUp={readEditorContent}
                   onTouchEnd={readEditorContent}

@@ -535,11 +535,31 @@ export default function RightPanel({
   onOverlayVisibilityChange,
 }: RightPanelProps) {
   const isDark = theme === "dark";
-  const typingNames = typingUserIds.map((typingUserId) => {
-    if (typingUserId === chat?.id) return chat.title;
+  const typingParticipants = typingUserIds.map((typingUserId) => {
+    if (typingUserId === chat?.id) {
+      return {
+        userId: typingUserId,
+        name: chat.title,
+        avatarUrl: chat.avatarUrl ?? null,
+      };
+    }
     const member = members.find(({ user_id }) => user_id === typingUserId);
-    return member?.full_name?.trim() || member?.email || "A member";
+    return {
+      userId: typingUserId,
+      name: member?.full_name?.trim() || member?.email || "A member",
+      avatarUrl: member?.profile_image ?? null,
+    };
   });
+  const typingNames = typingParticipants.map(({ name }) => name);
+  const typingLabel =
+    typingNames.length === 1
+      ? `${typingNames[0]} is typing`
+      : typingNames.length === 2
+        ? `${typingNames[0]} and ${typingNames[1]} are typing`
+        : typingNames.length > 2
+          ? `${typingNames[0]}, ${typingNames[1]} and ${typingNames.length - 2} more are typing`
+          : "";
+  const typingUserIdsKey = typingUserIds.join("|");
   const optimisticBase = useMemo(
     () => ({ conversationId: chat?.id ?? null, messages }),
     [chat?.id, messages]
@@ -792,6 +812,20 @@ export default function RightPanel({
       block: "end",
     });
   }, [optimisticMessages.length, view]);
+
+  useEffect(() => {
+    if (!typingUserIdsKey || view !== "conversation") return;
+    const viewport = messagesViewportRef.current;
+    if (!viewport) return;
+    const distanceFromBottom =
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+    if (distanceFromBottom < 180) {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "end",
+      });
+    }
+  }, [typingUserIdsKey, view]);
 
   useEffect(() => {
     setInviteUrl(
@@ -3265,11 +3299,9 @@ export default function RightPanel({
               aria-live="polite"
               title={presenceError ?? undefined}
             >
-              {typingNames.length === 1
-                ? `${typingNames[0]} is typing…`
-                : typingNames.length > 1
-                  ? `${typingNames.length} people are typing…`
-                  : chat.kind === "group"
+              {typingLabel
+                ? `${typingLabel}…`
+                : chat.kind === "group"
                 ? typeof chat.membersCount === "number"
                   ? typeof chat.onlineMembersCount === "number"
                     ? `${chat.onlineMembersCount} online · ${chat.membersCount} members`
@@ -3801,6 +3833,81 @@ export default function RightPanel({
               );
             })
           )}
+
+          {!isLoadingMessages &&
+            chat.kind !== "announcement" &&
+            typingParticipants.length > 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                aria-label={`${typingLabel}…`}
+                className="flex justify-start chat-pop-in"
+              >
+                <div className="flex max-w-[85%] items-end gap-2 sm:max-w-[75%]">
+                  <div className="flex shrink-0 -space-x-2 pb-0.5">
+                    {typingParticipants.slice(0, 3).map((participant) => (
+                      <div
+                        key={participant.userId}
+                        title={participant.name}
+                        className={`flex size-7 items-center justify-center overflow-hidden rounded-full border-2 text-[10px] font-bold ${
+                          isDark
+                            ? "border-[#090714] bg-emerald-900 text-emerald-200"
+                            : "border-[#F8F7FC] bg-emerald-100 text-emerald-800"
+                        }`}
+                        style={
+                          participant.avatarUrl
+                            ? {
+                                backgroundImage: `url("${participant.avatarUrl}")`,
+                                backgroundSize: "cover",
+                                backgroundPosition: "center",
+                              }
+                            : undefined
+                        }
+                      >
+                        {!participant.avatarUrl &&
+                          getInitials(participant.name)}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col items-start gap-1">
+                    <span
+                      className={`px-1 text-[11px] font-medium ${
+                        isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
+                      }`}
+                    >
+                      {typingLabel}…
+                    </span>
+                    <div
+                      className={`inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border px-4 py-3 shadow-sm ${
+                        isDark
+                          ? "border-[#302844] bg-[#151225]"
+                          : "border-slate-100 bg-white"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`typing-dot typing-dot-1 size-2 rounded-full ${
+                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`typing-dot typing-dot-2 size-2 rounded-full ${
+                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`typing-dot typing-dot-3 size-2 rounded-full ${
+                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
           <div ref={messagesEndRef} />
         </div>

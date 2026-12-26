@@ -1282,6 +1282,12 @@ export default function HomePage({
     blockedGroupChats.find((chat) => chat.id === selectedChatId) ??
     null;
 
+  const typingChannelKey =
+    selectedChat?.kind === "group"
+      ? selectedChat.id
+      : selectedChat?.kind === "member" && authenticatedUserId
+        ? `dm:${[authenticatedUserId, selectedChat.id].sort().join(":")}`
+        : null;
   const typingPeerIds =
     selectedChat?.kind === "group"
       ? groupMemberIdsById[selectedChat.id] ?? []
@@ -1290,9 +1296,7 @@ export default function HomePage({
         : [];
   const { typingUserIds, setTyping } = useTyping(
     authenticatedUserId,
-    selectedChat?.kind === "group" || selectedChat?.kind === "member"
-      ? selectedChat.id
-      : null,
+    typingChannelKey,
     typingPeerIds
   );
 

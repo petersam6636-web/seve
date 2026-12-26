@@ -106,6 +106,36 @@
   animation: loading-bar-three 970ms ease-in-out infinite 320ms;
 }
 
+@keyframes typing-bubble-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(0.88);
+    opacity: 0.45;
+  }
+
+  30% {
+    transform: translateY(-4px) scale(1);
+    opacity: 1;
+  }
+}
+
+.typing-dot {
+  animation: typing-bubble-bounce 1.25s ease-in-out infinite;
+}
+
+.typing-dot-1 {
+  animation-delay: 0ms;
+}
+
+.typing-dot-2 {
+  animation-delay: 160ms;
+}
+
+.typing-dot-3 {
+  animation-delay: 320ms;
+}
+
 .bottom-nav-indicator {
   transition: transform 40ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -191,6 +221,12 @@
 
   .bottom-nav-indicator {
     transition: none;
+  }
+
+  .typing-dot {
+    animation: none;
+    opacity: 0.75;
+    transform: none;
   }
 }
 
