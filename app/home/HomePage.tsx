@@ -87,6 +87,19 @@ const LIVE_CHAT_LIST_ERROR = "Live chat list updates are unavailable.";
 const LIVE_MESSAGE_ERROR =
   "You’re offline. Connect to the internet to receive live messages.";
 const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
+const LEFT_PANEL_WIDTH_STORAGE_KEY = "servenext-left-panel-width";
+const LEFT_PANEL_DEFAULT_WIDTH = 380;
+const LEFT_PANEL_MIN_WIDTH = 280;
+const LEFT_PANEL_MAX_WIDTH = 520;
+
+function getClampedLeftPanelWidth(width: number): number {
+  const viewportMax =
+    typeof window !== "undefined"
+      ? Math.max(LEFT_PANEL_MIN_WIDTH, Math.floor(window.innerWidth * 0.45))
+      : LEFT_PANEL_MAX_WIDTH;
+  const maxWidth = Math.min(LEFT_PANEL_MAX_WIDTH, viewportMax);
+  return Math.max(LEFT_PANEL_MIN_WIDTH, Math.min(maxWidth, Math.round(width)));
+}
 
 interface CachedConversation {
   conversationId: string;
@@ -721,6 +734,12 @@ export default function HomePage({
 
   const [leftPanelOverlayOpen, setLeftPanelOverlayOpen] = useState(false);
   const [rightPanelOverlayOpen, setRightPanelOverlayOpen] = useState(false);
+  const layoutContainerRef = useRef<HTMLDivElement>(null);
+  const leftPanelWidthRef = useRef(LEFT_PANEL_DEFAULT_WIDTH);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(
+    LEFT_PANEL_DEFAULT_WIDTH
+  );
+  const [isResizingLeftPanel, setIsResizingLeftPanel] = useState(false);
 
   const [theme, setTheme] = useState<ChatTheme>(initialTheme);
 
@@ -743,6 +762,115 @@ export default function HomePage({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  const applyLeftPanelWidth = useCallback((width: number, persist = false) => {
+    const clamped = getClampedLeftPanelWidth(width);
+    leftPanelWidthRef.current = clamped;
+    layoutContainerRef.current?.style.setProperty(
+      "--left-panel-width",
+      `${clamped}px`
+    );
+    if (persist) {
+      setLeftPanelWidth(clamped);
+      try {
+        window.localStorage.setItem(
+          LEFT_PANEL_WIDTH_STORAGE_KEY,
+          String(clamped)
+        );
+      } catch {
+        // Ignore storage errors when persistence is unavailable.
+      }
+    }
+    return clamped;
+  }, []);
+
+  useEffect(() => {
+    let initialWidth = LEFT_PANEL_DEFAULT_WIDTH;
+    try {
+      const saved = window.localStorage.getItem(LEFT_PANEL_WIDTH_STORAGE_KEY);
+      if (saved) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed > 0) initialWidth = parsed;
+      }
+    } catch {
+      // Fall back to default width.
+    }
+    const clampedInitial = getClampedLeftPanelWidth(initialWidth);
+    leftPanelWidthRef.current = clampedInitial;
+    layoutContainerRef.current?.style.setProperty(
+      "--left-panel-width",
+      `${clampedInitial}px`
+    );
+
+    const handleWindowResize = () => {
+      const clamped = getClampedLeftPanelWidth(leftPanelWidthRef.current);
+      leftPanelWidthRef.current = clamped;
+      layoutContainerRef.current?.style.setProperty(
+        "--left-panel-width",
+        `${clamped}px`
+      );
+    };
+    window.addEventListener("resize", handleWindowResize);
+    return () => {
+      window.removeEventListener("resize", handleWindowResize);
+    };
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 && event.pointerType === "mouse") return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = leftPanelWidthRef.current;
+      setIsResizingLeftPanel(true);
+
+      const previousCursor = document.body.style.cursor;
+      const previousUserSelect = document.body.style.userSelect;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const nextWidth = startWidth + (moveEvent.clientX - startX);
+        applyLeftPanelWidth(nextWidth, false);
+      };
+
+      const handlePointerEnd = (endEvent: PointerEvent) => {
+        const finalWidth = startWidth + (endEvent.clientX - startX);
+        applyLeftPanelWidth(finalWidth, true);
+        setIsResizingLeftPanel(false);
+        document.body.style.cursor = previousCursor;
+        document.body.style.userSelect = previousUserSelect;
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", handlePointerEnd);
+        window.removeEventListener("pointercancel", handlePointerEnd);
+      };
+
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", handlePointerEnd);
+      window.addEventListener("pointercancel", handlePointerEnd);
+    },
+    [applyLeftPanelWidth]
+  );
+
+  const handleResizeKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const step = event.shiftKey ? 40 : 16;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        applyLeftPanelWidth(leftPanelWidthRef.current - step, true);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        applyLeftPanelWidth(leftPanelWidthRef.current + step, true);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        applyLeftPanelWidth(LEFT_PANEL_MIN_WIDTH, true);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        applyLeftPanelWidth(LEFT_PANEL_MAX_WIDTH, true);
+      }
+    },
+    [applyLeftPanelWidth]
+  );
 
   const refreshGroupReadStatuses = useCallback(async () => {
     const ownMessageIds = messagesRef.current
@@ -2427,11 +2555,10 @@ export default function HomePage({
         </div>
       )}
       <div
-        className={`mx-auto flex h-full w-full max-w-[1600px] overflow-hidden md:my-0 md:h-full md:shadow-2xl ${
-          theme === "dark"
-            ? "bg-[#090714] md:shadow-black/30"
-            : "bg-white md:shadow-slate-200/50"
-        } md:rounded-2xl`}
+        ref={layoutContainerRef}
+        className={`flex h-full w-full overflow-hidden ${
+          theme === "dark" ? "bg-[#090714]" : "bg-white"
+        }`}
       >
         {/* ===================================
             LEFT PANEL
@@ -2442,7 +2569,9 @@ export default function HomePage({
             showLeftPanelOnMobile
               ? "flex"
               : "hidden"
-          } h-full w-full shrink-0 md:flex md:w-[350px] lg:w-[380px]`}
+          } h-full w-full shrink-0 md:flex md:w-[var(--left-panel-width,380px)] md:border-r ${
+            theme === "dark" ? "md:border-[#302844]" : "md:border-[#E8E2F0]"
+          }`}
         >
           <LeftPanel
             currentUser={currentUser}
@@ -2469,6 +2598,37 @@ export default function HomePage({
             onOverlayVisibilityChange={setLeftPanelOverlayOpen}
           />
         </aside>
+
+        {/* RESIZE HANDLE (Desktop) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize conversation list"
+          aria-valuemin={LEFT_PANEL_MIN_WIDTH}
+          aria-valuemax={LEFT_PANEL_MAX_WIDTH}
+          aria-valuenow={leftPanelWidth}
+          tabIndex={0}
+          title="Drag to resize sidebar (double-click to reset)"
+          onPointerDown={handleResizePointerDown}
+          onKeyDown={handleResizeKeyDown}
+          onDoubleClick={() =>
+            applyLeftPanelWidth(LEFT_PANEL_DEFAULT_WIDTH, true)
+          }
+          className="group relative z-20 -ml-[3px] -mr-[3px] hidden h-full w-[7px] shrink-0 cursor-col-resize touch-none select-none items-center justify-center outline-none md:flex"
+        >
+          <span
+            aria-hidden="true"
+            className={`h-full w-[2px] transition-colors duration-150 ${
+              isResizingLeftPanel
+                ? theme === "dark"
+                  ? "bg-[#A78BFA]"
+                  : "bg-[#7C3AED]"
+                : theme === "dark"
+                  ? "bg-transparent group-hover:bg-[#A78BFA]/70 group-focus-visible:bg-[#A78BFA]"
+                  : "bg-transparent group-hover:bg-[#7C3AED]/70 group-focus-visible:bg-[#7C3AED]"
+            }`}
+          />
+        </div>
 
         {/* ===================================
             RIGHT PANEL
