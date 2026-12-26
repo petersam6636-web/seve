@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase-client.js";
 
-const TYPING_EXPIRY_MS = 4_500;
-const TYPING_PRESENCE_INTERVAL_MS = 1_200;
+const TYPING_EXPIRY_MS = 6_000;
+const TYPING_PRESENCE_INTERVAL_MS = 1_500;
+const TYPING_HEARTBEAT_MS = 2_000;
 
 interface TypingSignal {
   user_id: string;
@@ -232,8 +233,15 @@ export function useTyping(
         }
       });
 
+    const heartbeatInterval = window.setInterval(() => {
+      if (active && channelReadyRef.current && isTypingRef.current) {
+        sendSignal(true, true);
+      }
+    }, TYPING_HEARTBEAT_MS);
+
     return () => {
       active = false;
+      window.clearInterval(heartbeatInterval);
       if (channelReadyRef.current && isTypingRef.current) {
         void channel
           .send({

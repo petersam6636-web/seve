@@ -108,20 +108,25 @@
 
 @keyframes typing-bubble-bounce {
   0%,
-  60%,
   100% {
-    transform: translateY(0) scale(0.88);
-    opacity: 0.45;
+    transform: translateY(0) scale(0.86);
+    opacity: 0.4;
   }
 
-  30% {
-    transform: translateY(-4px) scale(1);
+  35% {
+    transform: translateY(-4.5px) scale(1.06);
     opacity: 1;
+  }
+
+  65% {
+    transform: translateY(0) scale(0.92);
+    opacity: 0.55;
   }
 }
 
 .typing-dot {
-  animation: typing-bubble-bounce 1.25s ease-in-out infinite;
+  will-change: transform, opacity;
+  animation: typing-bubble-bounce 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 .typing-dot-1 {
@@ -129,11 +134,43 @@
 }
 
 .typing-dot-2 {
-  animation-delay: 160ms;
+  animation-delay: 180ms;
 }
 
 .typing-dot-3 {
-  animation-delay: 320ms;
+  animation-delay: 360ms;
+}
+
+.typing-slot {
+  display: grid;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.typing-slot-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.typing-slot-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.typing-slot-inner {
+  overflow: hidden;
+  min-height: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.typing-slot-open .typing-slot-inner {
+  transform: translateY(0);
+}
+
+.typing-slot-closed .typing-slot-inner {
+  transform: translateY(6px);
 }
 
 .bottom-nav-indicator {
@@ -227,6 +264,11 @@
     animation: none;
     opacity: 0.75;
     transform: none;
+  }
+
+  .typing-slot,
+  .typing-slot-inner {
+    transition: none;
   }
 }
 

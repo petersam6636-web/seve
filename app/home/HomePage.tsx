@@ -88,9 +88,9 @@ const LIVE_MESSAGE_ERROR =
   "You’re offline. Connect to the internet to receive live messages.";
 const ANNOUNCEMENT_CHAT_ID = "__servenext_announcements__";
 const LEFT_PANEL_WIDTH_STORAGE_KEY = "servenext-left-panel-width";
-const LEFT_PANEL_DEFAULT_WIDTH = 380;
-const LEFT_PANEL_MIN_WIDTH = 280;
-const LEFT_PANEL_MAX_WIDTH = 520;
+const LEFT_PANEL_DEFAULT_WIDTH = 400;
+const LEFT_PANEL_MIN_WIDTH = 340;
+const LEFT_PANEL_MAX_WIDTH = 560;
 
 function getClampedLeftPanelWidth(width: number): number {
   const viewportMax =
@@ -2569,7 +2569,7 @@ export default function HomePage({
             showLeftPanelOnMobile
               ? "flex"
               : "hidden"
-          } h-full w-full shrink-0 md:flex md:w-[var(--left-panel-width,380px)] md:border-r ${
+          } h-full w-full shrink-0 md:flex md:w-[var(--left-panel-width,400px)] md:border-r ${
             theme === "dark" ? "md:border-[#302844]" : "md:border-[#E8E2F0]"
           }`}
         >

@@ -560,6 +560,35 @@ export default function RightPanel({
           ? `${typingNames[0]}, ${typingNames[1]} and ${typingNames.length - 2} more are typing`
           : "";
   const typingUserIdsKey = typingUserIds.join("|");
+  const isTypingVisible =
+    !isLoadingMessages &&
+    chat?.kind !== "announcement" &&
+    typingParticipants.length > 0;
+  const [cachedTypingDisplay, setCachedTypingDisplay] = useState<{
+    participants: typeof typingParticipants;
+    label: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isTypingVisible) {
+      const timer = window.setTimeout(() => {
+        setCachedTypingDisplay({
+          participants: typingParticipants,
+          label: typingLabel,
+        });
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(() => {
+      setCachedTypingDisplay(null);
+    }, 240);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTypingVisible, typingUserIdsKey, typingLabel]);
+
+  const activeTypingDisplay = isTypingVisible
+    ? { participants: typingParticipants, label: typingLabel }
+    : cachedTypingDisplay;
   const optimisticBase = useMemo(
     () => ({ conversationId: chat?.id ?? null, messages }),
     [chat?.id, messages]
@@ -3834,84 +3863,103 @@ export default function RightPanel({
             })
           )}
 
-          {!isLoadingMessages &&
-            chat.kind !== "announcement" &&
-            typingParticipants.length > 0 && (
-              <div
-                role="status"
-                aria-live="polite"
-                aria-label={`${typingLabel}…`}
-                className="flex justify-start chat-pop-in"
-              >
-                <div className="flex max-w-[85%] items-end gap-2 sm:max-w-[75%]">
-                  <div className="flex shrink-0 -space-x-2 pb-0.5">
-                    {typingParticipants.slice(0, 3).map((participant) => (
-                      <div
-                        key={participant.userId}
-                        title={participant.name}
-                        className={`flex size-7 items-center justify-center overflow-hidden rounded-full border-2 text-[10px] font-bold ${
-                          isDark
-                            ? "border-[#090714] bg-emerald-900 text-emerald-200"
-                            : "border-[#F8F7FC] bg-emerald-100 text-emerald-800"
-                        }`}
-                        style={
-                          participant.avatarUrl
-                            ? {
-                                backgroundImage: `url("${participant.avatarUrl}")`,
-                                backgroundSize: "cover",
-                                backgroundPosition: "center",
-                              }
-                            : undefined
-                        }
-                      >
-                        {!participant.avatarUrl &&
-                          getInitials(participant.name)}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-col items-start gap-1">
-                    <span
-                      className={`px-1 text-[11px] font-medium ${
-                        isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
-                      }`}
-                    >
-                      {typingLabel}…
-                    </span>
-                    <div
-                      className={`inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border px-4 py-3 shadow-sm ${
-                        isDark
-                          ? "border-[#302844] bg-[#151225]"
-                          : "border-slate-100 bg-white"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`typing-dot typing-dot-1 size-2 rounded-full ${
-                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`typing-dot typing-dot-2 size-2 rounded-full ${
-                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`typing-dot typing-dot-3 size-2 rounded-full ${
-                          isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
-                        }`}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
           <div ref={messagesEndRef} />
         </div>
       </div>
+
+      {chat.kind !== "announcement" && (
+        <div
+          className={`shrink-0 px-4 md:px-8 ${
+            isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+          }`}
+        >
+          <div className="mx-auto max-w-4xl">
+            <div
+              className={`typing-slot ${
+                isTypingVisible ? "typing-slot-open" : "typing-slot-closed"
+              }`}
+              aria-hidden={!isTypingVisible}
+            >
+              <div className="typing-slot-inner">
+                {activeTypingDisplay && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    aria-label={`${activeTypingDisplay.label}…`}
+                    className="flex justify-start pb-3 pt-1"
+                  >
+                    <div className="flex max-w-[85%] items-end gap-2 sm:max-w-[75%]">
+                      <div className="flex shrink-0 -space-x-2 pb-0.5">
+                        {activeTypingDisplay.participants
+                          .slice(0, 3)
+                          .map((participant) => (
+                            <div
+                              key={participant.userId}
+                              title={participant.name}
+                              className={`flex size-7 items-center justify-center overflow-hidden rounded-full border-2 text-[10px] font-bold ${
+                                isDark
+                                  ? "border-[#090714] bg-emerald-900 text-emerald-200"
+                                  : "border-[#F8F7FC] bg-emerald-100 text-emerald-800"
+                              }`}
+                              style={
+                                participant.avatarUrl
+                                  ? {
+                                      backgroundImage: `url("${participant.avatarUrl}")`,
+                                      backgroundSize: "cover",
+                                      backgroundPosition: "center",
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {!participant.avatarUrl &&
+                                getInitials(participant.name)}
+                            </div>
+                          ))}
+                      </div>
+
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`px-1 text-[11px] font-medium ${
+                            isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
+                          }`}
+                        >
+                          {activeTypingDisplay.label}…
+                        </span>
+                        <div
+                          className={`inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md border px-4 py-3 shadow-sm ${
+                            isDark
+                              ? "border-[#302844] bg-[#151225]"
+                              : "border-slate-100 bg-white"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`typing-dot typing-dot-1 size-2 rounded-full ${
+                              isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                            }`}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`typing-dot typing-dot-2 size-2 rounded-full ${
+                              isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                            }`}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`typing-dot typing-dot-3 size-2 rounded-full ${
+                              isDark ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {onSendMessage ? (
         <>
